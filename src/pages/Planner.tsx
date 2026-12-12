@@ -1,15 +1,74 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { BUCKET_LABELS, planVisits, type Bucket, type PlannedVisit } from '../core/priority';
 import { EmptyState, ErrorBanner, PageHeader, PriorityBadge } from '../components/ui';
 import { overdueText } from '../components/PlanFormatting';
 import { WeightsEditor } from '../components/WeightsEditor';
 import { useAppData } from '../state/AppContext';
 import type { Household, VisitStatus } from '../types';
+import { APP_CONFIG } from '../config/appConfig';
 import { logger } from '../utils/logger';
 import { downloadPlannerExcel } from '../utils/excelReport';
 
 const BUCKETS: Bucket[] = [1, 2, 3, 4];
 const UPCOMING_LIMIT = 15;
+
+function VisitNoteForm({ householdId }: { householdId: string }) {
+  const { saveNote } = useAppData();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = text.trim();
+    if (!trimmed) {
+      setError('Enter a note before saving.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await saveNote(householdId, trimmed);
+      setText('');
+      setOpen(false);
+    } catch {
+      setError('Could not save the visit note.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="mt-2 w-full">
+      {!open ? (
+        <button className="btn-secondary !min-h-[40px]" type="button" onClick={() => setOpen(true)}>Add note</button>
+      ) : (
+        <form className="rounded-lg border border-slate-200 bg-white p-3" onSubmit={submit}>
+          {error && <ErrorBanner message={error} />}
+          <label className="block">
+            <span className="label">Visit note</span>
+            <textarea
+              className="field min-h-[96px]"
+              value={text}
+              maxLength={APP_CONFIG.limits.noteChars}
+              placeholder="Record observations or follow-up details"
+              onChange={(event) => setText(event.target.value)}
+              disabled={saving}
+            />
+          </label>
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <span className="text-xs text-slate-600">{text.length}/{APP_CONFIG.limits.noteChars}</span>
+            <div className="flex gap-2">
+              <button className="btn-secondary" type="button" disabled={saving} onClick={() => { setOpen(false); setError(null); }}>Cancel</button>
+              <button className="btn-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save note'}</button>
+            </div>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
 
 function VisitStatusButtons({
   status,
@@ -66,6 +125,7 @@ function VisitRow({
           <VisitStatusButtons status={h.status} disabled={saving} onChange={(status) => onStatusChange(h, status)} />
         </div>
       </div>
+      <VisitNoteForm householdId={h.id} />
       {open && (
         <ul className="mt-2 rounded bg-slate-100 p-2 text-xs">
           {visit.parts.map((p) => <li key={p.label}>{p.label}: <strong>+{p.points}</strong></li>)}
@@ -185,6 +245,7 @@ export function Planner() {
                     disabled={savingHouseholdId !== null}
                     onChange={(status) => void updateVisitStatus(household, status)}
                   />
+                  <VisitNoteForm householdId={household.id} />
                 </div>
               </li>
             ))}

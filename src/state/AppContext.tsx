@@ -18,6 +18,7 @@ interface AppData {
   weights: PriorityWeights;
   pendingSync: number;
   saveHousehold: (draft: Omit<Household, 'id' | 'isDemo'> & { id?: string }) => Promise<void>;
+  saveNote: (householdId: string, text: string) => Promise<void>;
   appendChat: (messages: ChatMessage[]) => Promise<void>;
   clearChat: () => Promise<void>;
   saveWeights: (w: PriorityWeights) => Promise<void>;
@@ -113,6 +114,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const clearChat = useCallback(() => guard(async () => { await repository.clearChat(); setChat([]); }), [guard]);
 
+  const saveNote = useCallback<AppData['saveNote']>(
+    (householdId, text) =>
+      guard(async () => {
+        const note: VisitNote = {
+          id: crypto.randomUUID(),
+          householdId,
+          text,
+          createdAt: new Date().toISOString(),
+        };
+        await repository.saveNote(note);
+        await enqueue('note', note);
+        setNotes((prev) => [note, ...prev]);
+      }),
+    [guard],
+  );
+
   const saveWeights = useCallback<AppData['saveWeights']>(
     (w) => guard(async () => { await repository.saveWeights(w); setWeights(w); }),
     [guard],
@@ -135,7 +152,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value: AppData = {
     status, error, today, households, notes, chat, weights, pendingSync,
-    saveHousehold, appendChat, clearChat, saveWeights, resetDemoData, syncNow,
+    saveHousehold, saveNote, appendChat, clearChat, saveWeights, resetDemoData, syncNow,
   };
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
