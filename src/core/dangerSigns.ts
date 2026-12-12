@@ -2,63 +2,102 @@ import type { DangerRule } from '../types';
 import { containsTerm, normalize, tokenize } from './text';
 
 /**
- * Rule-based danger-sign layer. It is deterministic, has no model dependency, and runs
- * before any answer generation. These are DEMONSTRATION rules, not reviewed against
- * official guidelines, and they do not understand negation ("no bleeding" still matches):
- * the layer intentionally errs towards referral.
+ * Keyword rules are derived from the danger-sign tables in SSBSK Operational Guidelines 2026.
+ * They are a conservative prompt for urgent human assessment, not a diagnostic classifier.
+ * They do not understand negation or all language variations; a missed match must never be
+ * treated as proof that a person is safe. The guideline and trained clinical judgement prevail.
  */
-const PREGNANCY = ['pregnan', 'garbh', 'trimester', 'delivery', 'prasav', 'गर्भ', 'प्रेग्नेंट', 'तिमाही'];
+const MATERNAL = [
+  'pregnancy', 'pregnant', 'pregnan', 'postpartum', 'after delivery',
+  'after birth', 'maternal', 'mother', 'delivery', 'garbh',
+];
+const NEWBORN = ['newborn', 'new born', 'neonate', 'infant', 'baby', 'navjaat', 'nawjaat'];
+const YOUNG_CHILD = ['young child', 'child', 'toddler', 'baby', 'infant', 'bachcha'];
 
 export const DANGER_RULES: DangerRule[] = [
   {
-    id: 'PREG-BLEEDING',
-    label: 'Bleeding in pregnancy or after delivery',
-    groups: [['bleed', 'khoon', 'blood', 'ब्लीडिंग', 'खून'], PREGNANCY],
+    id: 'MATERNAL-BLEEDING',
+    label: 'Excessive bleeding during pregnancy or after delivery',
+    groups: [MATERNAL, ['excessive bleeding', 'heavy bleeding', 'bleeding heavily', 'vaginal bleeding']],
     sectionId: 'preg-danger',
   },
   {
-    id: 'PREG-HEADACHE-VISION',
-    label: 'Severe headache with blurred vision in pregnancy',
-    groups: [PREGNANCY, ['headache', 'sar dard', 'sir dard'], ['blurred', 'blurry', 'dhundhla', 'vision']],
+    id: 'MATERNAL-CONVULSIONS',
+    label: 'Convulsions in pregnancy or after delivery',
+    groups: [MATERNAL, ['convulsion', 'seizure', 'fits', 'jhatke', 'daura']],
     sectionId: 'preg-danger',
   },
   {
-    id: 'PREG-REDUCED-MOVEMENT',
-    label: 'Reduced baby movement in pregnancy',
-    groups: [PREGNANCY, ['baby movement', 'less movement', 'no movement', 'movement kam', 'hil nahi', 'kam hil', 'hilna band']],
+    id: 'MATERNAL-SEVERE-SYMPTOMS',
+    label: 'Other maternal danger signs listed in SSBSK',
+    groups: [
+      MATERNAL,
+      ['severe abdominal pain', 'difficulty breathing', 'fever', 'swelling', 'giddiness', 'weakness', 'pale', 'yellow eyes', 'foul smelling discharge', 'burning urination', 'speaking abnormally'],
+    ],
     sectionId: 'preg-danger',
-  },
-  {
-    id: 'SEIZURE',
-    label: 'Fits / convulsions',
-    groups: [['fits', 'seizure', 'convuls', 'jhatke', 'jhatka', 'daura', 'दौरा']],
-    sectionId: 'preg-danger',
-  },
-  {
-    id: 'UNCONSCIOUS',
-    label: 'Unconscious or unresponsive person',
-    groups: [['unconscious', 'unresponsive', 'behosh', 'hosh nahi', 'not waking', 'बेहोश']],
-    sectionId: 'newborn-danger',
-  },
-  {
-    id: 'BREATHING',
-    label: 'Difficulty or fast breathing',
-    groups: [['breathless', 'difficulty breathing', 'trouble breathing', 'fast breathing', 'saans lene me', 'saans phool', 'tez saans']],
-    sectionId: 'newborn-danger',
   },
   {
     id: 'NEWBORN-NOT-FEEDING',
-    label: 'Newborn not feeding',
-    groups: [
-      ['newborn', 'new born', 'nawjaat', 'navjaat', 'naya janma'],
-      ['not feeding', 'not breastfeeding', 'not sucking', 'doodh nahi', 'feeding nahi', 'stopped feeding'],
-    ],
+    label: 'Newborn unable to feed',
+    groups: [NEWBORN, ['not able to feed', 'unable to feed', 'not feeding', 'cannot breastfeed', 'not sucking']],
     sectionId: 'newborn-danger',
   },
   {
-    id: 'DIARRHOEA-BLOOD',
-    label: 'Blood in stool',
-    groups: [['blood', 'khoon'], ['stool', 'potty', 'motion', 'latrine', 'dast']],
+    id: 'NEWBORN-BREATHING',
+    label: 'Newborn difficulty or fast breathing / severe chest indrawing',
+    groups: [NEWBORN, ['difficulty breathing', 'fast breathing', 'chest indrawing', 'breathing fast', 'saans lene mein dikkat']],
+    sectionId: 'newborn-danger',
+  },
+  {
+    id: 'NEWBORN-CONVULSION',
+    label: 'Convulsions in a newborn',
+    groups: [NEWBORN, ['convulsion', 'seizure', 'fits', 'jhatke', 'daura']],
+    sectionId: 'newborn-danger',
+  },
+  {
+    id: 'NEWBORN-TEMPERATURE',
+    label: 'Newborn temperature outside the guideline range',
+    groups: [NEWBORN, ['37.5', 'below 36', 'less than 36', 'feels cold', 'feels hot']],
+    sectionId: 'newborn-danger',
+  },
+  {
+    id: 'CHILD-UNABLE-TO-DRINK',
+    label: 'Young child unable to feed or drink',
+    groups: [YOUNG_CHILD, ['not able to feed', 'unable to drink', 'cannot drink', 'not drinking']],
+    sectionId: 'child-danger',
+  },
+  {
+    id: 'CHILD-UNRESPONSIVE',
+    label: 'Lethargy or unconsciousness in a young child',
+    groups: [YOUNG_CHILD, ['lethargy', 'unconscious', 'unresponsive', 'not waking']],
+    sectionId: 'child-danger',
+  },
+  {
+    id: 'CHILD-CONVULSION',
+    label: 'Convulsions in a young child',
+    groups: [YOUNG_CHILD, ['convulsion', 'seizure', 'fits', 'jhatke', 'daura']],
+    sectionId: 'child-danger',
+  },
+  {
+    id: 'CHILD-BREATHING',
+    label: 'Difficulty breathing or severe chest indrawing in a young child',
+    groups: [YOUNG_CHILD, ['difficulty breathing', 'fast breathing', 'chest indrawing', 'breathing fast']],
+    sectionId: 'child-danger',
+  },
+  {
+    id: 'CHILD-DEHYDRATION',
+    label: 'Prolonged diarrhoea with possible dehydration signs',
+    groups: [
+      YOUNG_CHILD,
+      ['diarrhoea', 'diarrhea', 'loose motion'],
+      ['sunken eyes', 'skin pinch', 'slow skin pinch', '14 days', 'more than 14 days'],
+    ],
+    sectionId: 'child-danger',
+  },
+  {
+    id: 'CHILD-BLOOD-STOOL',
+    label: 'Blood in a young child’s stool',
+    groups: [YOUNG_CHILD, ['blood in stool', 'blood in stools', 'bloody stool']],
     sectionId: 'child-danger',
   },
 ];
