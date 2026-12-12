@@ -1,26 +1,21 @@
-
 import { useMemo, useState } from 'react';
 import { DANGER_RULES } from '../core/dangerSigns';
 import { searchProtocols } from '../core/retrieval';
-import { PROTOCOL_SECTIONS } from '../data/protocols';
+import { PROTOCOL_SECTIONS, SSBSK_DOCUMENT, SSBSK_REVIEW_STATUS } from '../data/protocols';
 import { EmptyState, PageHeader } from '../components/ui';
 
 export function Protocols() {
   const [query, setQuery] = useState('');
-  const [selectedDocument, setSelectedDocument] = useState('All');
+  const [selectedCategory, setSelectedCategory] = useState('All');
 
-  const documents = useMemo(
-    () => [...new Set(PROTOCOL_SECTIONS.map((s) => s.document))],
+  const categories = useMemo(
+    () => [...new Set(PROTOCOL_SECTIONS.map((section) => section.category ?? 'Other'))],
     [],
   );
 
   const results = useMemo(() => {
     const matches = query.trim()
-      ? searchProtocols(query.trim(), PROTOCOL_SECTIONS).map((hit) => ({
-          section: hit.section,
-          score: hit.score,
-          matchedTerms: hit.matchedTerms,
-        }))
+      ? searchProtocols(query.trim(), PROTOCOL_SECTIONS)
       : PROTOCOL_SECTIONS.map((section) => ({
           section,
           score: 0,
@@ -29,10 +24,10 @@ export function Protocols() {
 
     return matches.filter(
       (item) =>
-        selectedDocument === 'All' ||
-        item.section.document === selectedDocument,
+        selectedCategory === 'All' ||
+        (item.section.category ?? 'Other') === selectedCategory,
     );
-  }, [query, selectedDocument]);
+  }, [query, selectedCategory]);
 
   const isSearching = query.trim().length > 0;
 
@@ -40,48 +35,48 @@ export function Protocols() {
     <>
       <PageHeader
         title="Protocol Library"
-        subtitle="Search and access locally stored healthcare reference sections."
+        subtitle="Offline search across source-linked SSBSK 2026 maternal, newborn and child-health guidance."
       />
 
-      {/* Verification notice */}
       <div
         className="mb-4 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900"
         role="note"
       >
-        <strong>Demonstration dataset – not clinical guidance.</strong>
+        <strong>Government-guideline-derived reference · clinical validation pending.</strong>
         <p className="mt-1">
-          The currently installed protocol sections have not been verified
-          against official healthcare documents. Always follow approved
-          government guidelines and consult qualified healthcare personnel.
+          Summaries are paraphrased from {SSBSK_DOCUMENT}. They include printed page
+          references for checking the original document. This library is not a
+          substitute for the complete guideline, clinical training, local protocols
+          or assessment by a qualified health professional.
         </p>
+        <p className="mt-1 text-xs">{SSBSK_REVIEW_STATUS}</p>
       </div>
 
-      {/* Search */}
       <section className="card">
         <label htmlFor="protocol-search">
-          <span className="label">Search healthcare protocols</span>
+          <span className="label">Search protocols</span>
           <input
             id="protocol-search"
             className="field"
             type="search"
-            placeholder="Search ORS, pregnancy, newborn, breastfeeding..."
+            placeholder="Search newborn, danger signs, breastfeeding, KMC, ASHA visits..."
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(event) => setQuery(event.target.value)}
           />
         </label>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <label className="flex-1">
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
+          <label className="min-w-0 flex-1">
             <span className="label">Filter by category</span>
             <select
               className="field"
-              value={selectedDocument}
-              onChange={(e) => setSelectedDocument(e.target.value)}
+              value={selectedCategory}
+              onChange={(event) => setSelectedCategory(event.target.value)}
             >
               <option value="All">All categories</option>
-              {documents.map((doc) => (
-                <option key={doc} value={doc}>
-                  {doc}
+              {categories.map((category) => (
+                <option key={category} value={category}>
+                  {category}
                 </option>
               ))}
             </select>
@@ -92,7 +87,7 @@ export function Protocols() {
             className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100"
             onClick={() => {
               setQuery('');
-              setSelectedDocument('All');
+              setSelectedCategory('All');
             }}
           >
             Reset filters
@@ -100,20 +95,17 @@ export function Protocols() {
         </div>
       </section>
 
-      {/* Results */}
       <div className="mb-3 mt-4 flex items-center justify-between">
         <h2 className="font-display text-lg font-bold text-brand-900">
-          {isSearching ? 'Search results' : 'Available protocols'}
+          {isSearching ? 'Search results' : 'Available reference sections'}
         </h2>
-        <span className="text-sm text-slate-600">
-          {results.length} section(s)
-        </span>
+        <span className="text-sm text-slate-600">{results.length} section(s)</span>
       </div>
 
       {results.length === 0 ? (
         <EmptyState
           title="No matching protocols found"
-          hint="Try a different keyword or select another category."
+          hint="Try another keyword or select All categories."
         />
       ) : (
         <div className="space-y-3">
@@ -122,15 +114,14 @@ export function Protocols() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    {section.document}
+                    {section.category}
                   </p>
                   <h3 className="mt-1 font-display text-base font-bold text-brand-900">
                     {section.title}
                   </h3>
                 </div>
-
-                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800">
-                  Demo · Unverified
+                <span className="max-w-full rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800">
+                  Clinical validation pending
                 </span>
               </div>
 
@@ -142,50 +133,40 @@ export function Protocols() {
 
               {isSearching && matchedTerms.length > 0 && (
                 <div className="mt-3 border-t border-slate-200 pt-2">
-                  <p className="text-xs text-slate-500">
-                    Relevance score: {score}
-                  </p>
+                  <p className="text-xs text-slate-500">Relevance score: {score}</p>
                   <p className="mt-1 text-xs text-slate-500">
                     Matched keywords: {matchedTerms.join(', ')}
                   </p>
                 </div>
               )}
 
-              <p className="mt-3 border-t border-slate-200 pt-2 text-xs text-slate-500">
-                Source: {section.document}
-              </p>
+              <div className="mt-3 border-t border-slate-200 pt-2 text-xs text-slate-500">
+                <p><strong>Source:</strong> {section.document}</p>
+                {section.sourceSection && <p><strong>Reference:</strong> {section.sourceSection}</p>}
+                {section.sourcePages && <p><strong>Printed page(s):</strong> {section.sourcePages}</p>}
+                {section.sourceOrganization && <p>{section.sourceOrganization} · {section.sourceYear}</p>}
+              </div>
             </article>
           ))}
         </div>
       )}
 
-      {/* Danger-sign engine transparency */}
       <section className="card mt-5">
         <h2 className="font-display text-lg font-bold text-brand-900">
           Danger-sign detection rules
         </h2>
-
         <p className="mt-2 text-sm text-slate-600">
-          These are demonstration keyword-matching rules, not a clinically
-          validated diagnostic system. They may miss symptoms or match
-          incorrectly, including when symptoms are negated.
+          {DANGER_RULES.length} keyword rules are derived from the maternal, newborn
+          and young-child danger-sign tables in SSBSK 2026. They are not a diagnostic
+          classifier and may miss context, negation or language variations. A negative
+          match does not mean a person is safe. Follow the guideline and seek qualified
+          clinical assessment when a danger sign is suspected.
         </p>
-
         <div className="mt-3 space-y-2">
           {DANGER_RULES.map((rule) => (
-            <div
-              key={rule.id}
-              className="rounded-md border border-slate-200 p-3"
-            >
-              <p className="text-sm font-semibold text-slate-800">
-                {rule.label}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Rule ID: {rule.id}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Matching groups: {rule.groups.length}
-              </p>
+            <div key={rule.id} className="rounded-md border border-slate-200 p-3">
+              <p className="text-sm font-semibold text-slate-800">{rule.label}</p>
+              <p className="mt-1 text-xs text-slate-500">Rule ID: {rule.id}</p>
             </div>
           ))}
         </div>
