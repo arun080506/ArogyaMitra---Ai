@@ -7,6 +7,26 @@ Offline-first AI & voice health-worker companion for ASHA and ANM field teams.
 - **Online mode**: Served by Node ([server.js](server.js)), providing `/api/assistant` powered by **Gemini** (`GEMINI_API_KEY`) and/or **OpenAI** (`OPENAI_API_KEY`), including microphone audio transcription (`MediaRecorder`) and spoken replies (`speechSynthesis`).
 - **Offline mode (PWA + IndexedDB)**: [public/sw.js](public/sw.js) precaches the web app shell and static assets so the app loads offline, household/visit/note records persist locally in IndexedDB, and the AI Health Assistant automatically switches to the local danger-sign & protocol engine when offline.
 
+## Protocol Library — SSBSK 2026
+
+The local Protocol Library contains source-linked, offline-searchable summaries paraphrased from the user-provided **Samagra Shishu Bal Swasthya Karyakram (SSBSK) — Operational Guidelines 2026** PDF.
+
+Current reference categories include:
+
+- Maternal and postnatal care, including maternal danger signs and postpartum mental-health support.
+- Essential newborn care, newborn danger signs and at-risk newborn criteria.
+- Young-child danger signs and at-risk young-child criteria.
+- ASHA home-visit schedules from birth to 36 months.
+- Breastfeeding, complementary feeding, nutrition and Kangaroo Mother Care.
+- Nurturing care, growth and early childhood development.
+- WASH, safe sleep, child safety, immunization and referral linkages.
+
+Each section stores the source document, section/table/figure reference, printed page number(s), source year and review status. Search runs against the local TypeScript dataset, so it remains available offline.
+
+**Clinical safety status:** These are government-guideline-derived summaries, not a clinically validated decision-support system. They do not replace the complete guideline, state/local instructions, clinical training or qualified assessment. Danger-sign keyword rules are not diagnostic, do not reliably understand negation or every language variation, and must not be used to rule out illness. Medicine doses and prescriptions remain out of scope.
+
+Before clinical deployment, the content and danger-sign mappings must be reviewed and approved by qualified MoHFW/NHM/state programme clinical reviewers. Keep the original guideline available to users and update the summaries whenever the source guideline changes.
+
 ## Local Development
 
 1. Install dependencies: `npm install`

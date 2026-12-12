@@ -1,4 +1,4 @@
-import { PROTOCOL_SECTIONS, findSection } from '../data/protocols';
+import { PROTOCOL_SECTIONS } from '../data/protocols';
 import type { AssistantResult, ProtocolSection, SourceRef } from '../types';
 import { checkDangerSigns } from './dangerSigns';
 import { bestSupportedHit } from './retrieval';
@@ -40,7 +40,16 @@ const SYMPTOM_GUIDANCE = [
 ] as const;
 
 function toSource(section: ProtocolSection): SourceRef {
-  return { document: section.document, section: section.title, reviewStatus: section.reviewStatus };
+  return {
+    document: section.document,
+    section: section.title,
+    reviewStatus: section.reviewStatus,
+    ...(section.category ? { category: section.category } : {}),
+    ...(section.sourceSection ? { sourceSection: section.sourceSection } : {}),
+    ...(section.sourcePages ? { sourcePages: section.sourcePages } : {}),
+    ...(section.sourceOrganization ? { sourceOrganization: section.sourceOrganization } : {}),
+    ...(section.sourceYear ? { sourceYear: section.sourceYear } : {}),
+  };
 }
 
 function refuse(message: string, scope: ProtocolSection | undefined): Omit<AssistantResult, 'dangerCheckMs' | 'totalMs'> {
@@ -55,9 +64,8 @@ function refuse(message: string, scope: ProtocolSection | undefined): Omit<Assis
 
 /**
  * Pipeline: 1) danger-sign rules (override everything), 2) scope check, 3) local retrieval.
- * Answers are extracted verbatim from the protocol section, never generated, so no
- * medical fact or citation can be invented. A small on-device LLM could later replace
- * step 3's formatting only; steps 1 and 2 must stay model-independent.
+ * Answers are extracted from locally stored, source-linked protocol sections. The content
+ * is paraphrased from SSBSK 2026 and remains pending clinical validation.
  */
 export function respond(query: string, sections: ProtocolSection[] = PROTOCOL_SECTIONS): AssistantResult {
   const start = performance.now();
@@ -70,10 +78,12 @@ export function respond(query: string, sections: ProtocolSection[] = PROTOCOL_SE
 
   if (danger.matched.length > 0) {
     const sectionIds = [...new Set(danger.matched.map((rule) => rule.sectionId))];
-    const found = sectionIds.map(findSection).filter((s): s is ProtocolSection => s !== undefined);
+    const found = sectionIds
+      .map((id) => sections.find((section) => section.id === id))
+      .filter((section): section is ProtocolSection => section !== undefined);
     return finish({
       category: 'REFER_NOW',
-      message: 'Possible danger sign detected. Refer to the nearest health facility now.',
+      message: 'A possible danger sign from the SSBSK reference list was detected. Arrange prompt assessment by a qualified health professional and follow the local referral pathway.',
       details: found.flatMap((section) => section.body),
       sources: found.map(toSource),
       matchedRules: danger.matched.map(({ id, label }) => ({ id, label })),
@@ -82,7 +92,7 @@ export function respond(query: string, sections: ProtocolSection[] = PROTOCOL_SE
 
   const normalized = normalize(query);
   const tokens = tokenize(normalized);
-  const scope = sections.find((s) => s.id === 'scope-limits');
+  const scope = sections.find((section) => section.id === 'scope-limits');
 
   if (normalized === '') return finish(refuse('No question was entered.', undefined));
   if (OUT_OF_SCOPE_TERMS.some((term) => containsTerm(normalized, tokens, term))) {
@@ -104,7 +114,7 @@ export function respond(query: string, sections: ProtocolSection[] = PROTOCOL_SE
 
   const hit = bestSupportedHit(query, sections);
   if (!hit) {
-    return finish(refuse('No reliable approved protocol source was found for this question.', scope));
+    return finish(refuse('No matching SSBSK reference was found for this question.', scope));
   }
   return finish({
     category: 'ANSWER',

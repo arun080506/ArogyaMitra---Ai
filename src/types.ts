@@ -28,13 +28,26 @@ export interface SourceRef {
   document: string;
   section: string;
   reviewStatus: string;
+  category?: string;
+  sourceSection?: string;
+  sourcePages?: string;
+  sourceOrganization?: string;
+  sourceYear?: string;
 }
 
 export interface ProtocolSection {
   id: string;
+  /** Library category used for filtering and display. */
+  category?: string;
   document: string;
   title: string;
   reviewStatus: string;
+  /** Exact source document section/table/figure reference where available. */
+  sourceSection?: string;
+  /** Printed page number(s) in the source PDF, not the PDF viewer page index. */
+  sourcePages?: string;
+  sourceOrganization?: string;
+  sourceYear?: string;
   body: string[];
   /** [term, weight] pairs used by the local retrieval index */
   keywords: [string, number][];
