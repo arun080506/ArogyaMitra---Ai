@@ -57,7 +57,7 @@ export interface AssistantResult {
   dangerCheckMs: number;
   totalMs: number;
   transcript?: string;
-  provider?: 'gemini' | 'openai';
+  provider?: 'gemini' | 'openai' | 'offline';
 }
 
 export interface ChatMessage {

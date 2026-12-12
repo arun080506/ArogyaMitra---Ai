@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { APP_CONFIG } from '../config/appConfig';
-import { AiBackendError, askAiAssistant, fetchAiStatus, type AiStatus } from '../core/aiClient';
+import { respond as respondOffline } from '../core/assistant';
+import { askAiAssistant, fetchAiStatus, type AiStatus } from '../core/aiClient';
 import { checkDangerSigns } from '../core/dangerSigns';
 import { validateText } from '../core/validation';
 import { VOICE_LANGUAGES, buildSpokenResponse, type VoiceLang } from '../core/voice';
 import { CategoryBadge, EmptyState, ErrorBanner, PageHeader } from '../components/ui';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useVoiceAssistant, type RecordedAudio } from '../hooks/useVoiceAssistant';
 import { useAppData } from '../state/AppContext';
 import type { AssistantResult, ChatMessage } from '../types';
@@ -41,9 +43,10 @@ function formatDuration(seconds: number): string {
   return `${mins}:${secs}`;
 }
 
-function formatProviderName(provider?: 'gemini' | 'openai' | null): string {
+function formatProviderName(provider?: 'gemini' | 'openai' | 'offline' | null): string {
   if (provider === 'gemini') return 'Gemini AI';
   if (provider === 'openai') return 'OpenAI';
+  if (provider === 'offline') return 'Offline local engine';
   return 'AI Backend';
 }
 
@@ -108,6 +111,7 @@ function ResultCard({
 
 export function Assistant() {
   const { chat, appendChat, clearChat } = useAppData();
+  const online = useOnlineStatus();
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadingLabel, setLoadingLabel] = useState('Thinking…');
@@ -135,13 +139,17 @@ export function Assistant() {
   } = useVoiceAssistant();
 
   const refreshStatus = useCallback(async () => {
+    if (!navigator.onLine) {
+      setAiStatus({ reachable: false, configured: false, provider: null, availableProviders: [] });
+      return;
+    }
     const status = await fetchAiStatus();
     setAiStatus(status);
   }, []);
 
   useEffect(() => {
     void refreshStatus();
-  }, [refreshStatus]);
+  }, [refreshStatus, online]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [chat.length, loading]);
 
@@ -157,7 +165,55 @@ export function Assistant() {
     };
   };
 
+  const saveReply = async (userText: string, result: AssistantResult) => {
+    const now = new Date().toISOString();
+    const assistantId = crypto.randomUUID();
+    const messages: ChatMessage[] = [
+      { id: crypto.randomUUID(), role: 'user', text: userText, createdAt: now },
+      {
+        id: assistantId,
+        role: 'assistant',
+        text: result.message,
+        createdAt: new Date(Date.parse(now) + 1).toISOString(),
+        result,
+      },
+    ];
+
+    try {
+      await appendChat(messages);
+      setInput('');
+    } catch {
+      setError('Could not save this chat to local storage.');
+    }
+
+    if (autoSpeak && speechSupported) {
+      speak(buildSpokenResponse(result), assistantId);
+    }
+  };
+
   const runAssistant = async (request: { question?: string; audio?: RecordedAudio }) => {
+    const cleanQuestion = request.question?.trim();
+    const canUseCloudAi = online && Boolean(aiStatus?.configured);
+
+    if (!canUseCloudAi && request.audio) {
+      setError(
+        !online
+          ? 'You are offline — voice recording needs internet for transcription. Type your question or tap an example below for offline guidance.'
+          : 'Voice transcription requires GEMINI_API_KEY or OPENAI_API_KEY on the server. Type your question below to use local protocol mode.',
+      );
+      return;
+    }
+
+    if (!canUseCloudAi && cleanQuestion) {
+      setError(null);
+      const offlineResult: AssistantResult = {
+        ...respondOffline(cleanQuestion),
+        provider: 'offline',
+      };
+      await saveReply(cleanQuestion, offlineResult);
+      return;
+    }
+
     const history = chat.slice(-6).map((m) => ({ role: m.role, text: m.text }));
     setLoading(true);
     setLoadingLabel(request.audio ? 'Transcribing voice & thinking…' : 'Thinking…');
@@ -165,45 +221,29 @@ export function Assistant() {
 
     try {
       const rawResult = await askAiAssistant({
-        question: request.question,
+        question: cleanQuestion,
         audioBase64: request.audio?.audioBase64,
         mimeType: request.audio?.mimeType,
         language: voiceLang,
         history,
       });
 
-      const userText = request.question?.trim() || rawResult.transcript || 'Voice question';
+      const userText = cleanQuestion || rawResult.transcript || 'Voice question';
       const result = applySafetyFloor(userText, rawResult);
-      const now = new Date().toISOString();
-      const assistantId = crypto.randomUUID();
-
-      const messages: ChatMessage[] = [
-        { id: crypto.randomUUID(), role: 'user', text: userText, createdAt: now },
-        {
-          id: assistantId,
-          role: 'assistant',
-          text: result.message,
-          createdAt: new Date(Date.parse(now) + 1).toISOString(),
-          result,
-        },
-      ];
-
-      try {
-        await appendChat(messages);
-        setInput('');
-      } catch {
-        setError('Could not save this chat to local storage.');
-      }
-
-      if (autoSpeak && speechSupported) {
-        speak(buildSpokenResponse(result), assistantId);
-      }
+      await saveReply(userText, result);
       void refreshStatus();
     } catch (err) {
-      if (err instanceof AiBackendError && (err.code === 'AI_NOT_CONFIGURED' || err.code === 'SERVER_UNREACHABLE')) {
+      if (cleanQuestion) {
+        // Fallback to local offline protocol engine if the cloud AI call fails mid-visit.
+        const fallbackResult: AssistantResult = {
+          ...respondOffline(cleanQuestion),
+          provider: 'offline',
+        };
+        await saveReply(cleanQuestion, fallbackResult);
         void refreshStatus();
+      } else {
+        setError(err instanceof Error ? err.message : 'Could not transcribe voice recording.');
       }
-      setError(err instanceof Error ? err.message : 'Could not get a response from the AI assistant.');
     } finally {
       setLoading(false);
     }
@@ -228,6 +268,14 @@ export function Assistant() {
       stopRecording();
       return;
     }
+    if (!online) {
+      setVoiceError('You are offline — voice transcription requires internet. Type your question or tap an example below for offline guidance.');
+      return;
+    }
+    if (aiStatus && !aiStatus.configured) {
+      setVoiceError('Voice transcription requires GEMINI_API_KEY or OPENAI_API_KEY in .env or Render Environment. You can still type questions for local protocol answers.');
+      return;
+    }
     void startRecording((audio) => {
       void runAssistantRef.current({ audio });
     });
@@ -246,36 +294,31 @@ export function Assistant() {
       ? loadingLabel
       : speaking
         ? 'Speaking response…'
-        : aiStatus?.configured
-          ? `Voice & ${formatProviderName(aiStatus.provider)} ready`
-          : aiStatus && !aiStatus.reachable
-            ? 'AI server offline'
+        : !online
+          ? 'Offline mode · Local safety & protocol engine active'
+          : aiStatus?.configured
+            ? `Online · ${formatProviderName(aiStatus.provider)} & voice ready`
             : aiStatus && !aiStatus.configured
-              ? 'AI API key needed in .env'
+              ? 'Local protocol mode · Add GEMINI_API_KEY or OPENAI_API_KEY for cloud AI'
               : 'Checking AI connection…';
 
   return (
     <>
       <PageHeader
         title="AI Health Assistant"
-        subtitle="Voice and text guidance for field health workers. Always confirm urgent medical decisions with a qualified clinician."
+        subtitle="Works online with AI & voice, and offline with the local safety & protocol engine."
       />
 
-      {aiStatus && !aiStatus.reachable && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-saffron-500 bg-saffron-100 p-3 text-sm text-saffron-700" role="status">
-          <span>
-            <strong>AI server offline.</strong> Start the backend server with <code>npm run server</code> (port 8787) to enable AI answers and voice transcription.
-          </span>
-          <button type="button" onClick={() => void refreshStatus()} className="font-semibold underline">
-            Retry
-          </button>
+      {!online && (
+        <div className="mb-4 rounded-md border border-brand-200 bg-brand-50 p-3 text-sm text-brand-900" role="status">
+          <strong>Offline mode active.</strong> Typed questions and quick examples run locally on this device using built-in safety rules and protocol guidance, with spoken replies.
         </div>
       )}
 
-      {aiStatus?.reachable && !aiStatus.configured && (
+      {online && aiStatus && !aiStatus.configured && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-saffron-500 bg-saffron-100 p-3 text-sm text-saffron-700" role="status">
           <span>
-            <strong>AI provider setup required.</strong> Add <code>GEMINI_API_KEY</code> or <code>OPENAI_API_KEY</code> to <code>.env</code> (see <code>.env.example</code>) and restart <code>npm run server</code>.
+            <strong>Local mode active.</strong> Add <code>GEMINI_API_KEY</code> or <code>OPENAI_API_KEY</code> in Render Environment (or <code>.env</code>) to enable cloud AI and voice transcription.
           </span>
           <button type="button" onClick={() => void refreshStatus()} className="font-semibold underline">
             Check again
@@ -318,7 +361,7 @@ export function Assistant() {
                 ? 'animate-pulse bg-alert-600'
                 : loading || speaking
                   ? 'animate-pulse bg-brand-600'
-                  : aiStatus?.configured
+                  : online && aiStatus?.configured
                     ? 'bg-brand-600'
                     : 'bg-saffron-500'
             }`}
@@ -377,7 +420,7 @@ export function Assistant() {
         {chat.length === 0 && !loading && (
           <EmptyState
             title="No questions yet"
-            hint="Type a question, tap an example above, or tap Speak to ask with your microphone."
+            hint={online ? 'Type a question, tap an example above, or tap Speak to ask with your microphone.' : 'Type a question or tap an example above for offline safety & protocol guidance.'}
           />
         )}
         {chat.map((m) =>

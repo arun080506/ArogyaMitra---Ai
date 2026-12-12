@@ -1,5 +1,5 @@
 /* Bump CACHE_VERSION whenever the cache strategy or precached shell changes. */
-const CACHE_VERSION = 'arogyamitra-v2';
+const CACHE_VERSION = 'arogyamitra-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './arogyamitra-logo.svg'];
 
 async function appAssets() {

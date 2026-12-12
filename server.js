@@ -1,8 +1,14 @@
 import 'dotenv/config';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createClient } from '@libsql/client';
 import { generateAiAssistantReply, resolveAiConfig } from './server/aiAssistant.js';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DIST_DIR = path.resolve(__dirname, 'dist');
 const port = Number(process.env.PORT ?? 8787);
 const MAX_BODY_BYTES = 6 * 1024 * 1024;
 const databaseConfigured = Boolean(process.env.TURSO_DATABASE_URL && process.env.TURSO_AUTH_TOKEN);
@@ -10,12 +16,75 @@ const client = databaseConfigured
   ? createClient({ url: process.env.TURSO_DATABASE_URL, authToken: process.env.TURSO_AUTH_TOKEN })
   : null;
 
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
 function sendJson(response, statusCode, payload) {
   response.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
   });
   response.end(JSON.stringify(payload));
+}
+
+function cacheControlForPath(urlPath) {
+  if (urlPath === '/sw.js' || urlPath === '/index.html' || urlPath === '/manifest.webmanifest' || urlPath === '/') {
+    return 'no-cache';
+  }
+  if (urlPath.startsWith('/assets/')) {
+    return 'public, max-age=31536000, immutable';
+  }
+  return 'public, max-age=3600';
+}
+
+async function resolveStaticFile(urlPath) {
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(urlPath);
+  } catch {
+    return null;
+  }
+
+  const relativePath = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
+  const candidate = path.resolve(DIST_DIR, relativePath);
+  if (candidate !== DIST_DIR && !candidate.startsWith(`${DIST_DIR}${path.sep}`)) {
+    return null;
+  }
+
+  try {
+    const info = await stat(candidate);
+    if (info.isFile()) {
+      return { filePath: candidate, size: info.size, requestPath: decodedPath };
+    }
+  } catch {
+    // Fall through to SPA index.html fallback below.
+  }
+
+  // Only fall back to index.html for navigation-like paths without a file extension.
+  if (!path.extname(relativePath)) {
+    const indexPath = path.join(DIST_DIR, 'index.html');
+    try {
+      const info = await stat(indexPath);
+      if (info.isFile()) {
+        return { filePath: indexPath, size: info.size, requestPath: '/index.html' };
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 function readJsonBody(request, maxBytes = MAX_BODY_BYTES) {
@@ -50,18 +119,37 @@ function readJsonBody(request, maxBytes = MAX_BODY_BYTES) {
 const server = createServer(async (request, response) => {
   const urlPath = (request.url || '/').split('?')[0];
 
-  if (request.method === 'GET' && urlPath === '/api/health') {
+  if (request.method === 'GET' && (urlPath === '/api/health' || urlPath === '/healthz')) {
+    const aiConfig = resolveAiConfig();
     if (!client) {
-      sendJson(response, 503, { status: 'setup_required', databaseConfigured: false, syncEnabled: false });
+      sendJson(response, 200, {
+        status: 'ok',
+        databaseConfigured: false,
+        aiConfigured: aiConfig.configured,
+        aiProvider: aiConfig.provider,
+        syncEnabled: false,
+      });
       return;
     }
 
     try {
       await client.execute('SELECT 1');
-      sendJson(response, 200, { status: 'ok', databaseConfigured: true, syncEnabled: false });
+      sendJson(response, 200, {
+        status: 'ok',
+        databaseConfigured: true,
+        aiConfigured: aiConfig.configured,
+        aiProvider: aiConfig.provider,
+        syncEnabled: false,
+      });
     } catch (error) {
       console.error('Turso health check failed.', error);
-      sendJson(response, 503, { status: 'database_unavailable', databaseConfigured: true, syncEnabled: false });
+      sendJson(response, 503, {
+        status: 'database_unavailable',
+        databaseConfigured: true,
+        aiConfigured: aiConfig.configured,
+        aiProvider: aiConfig.provider,
+        syncEnabled: false,
+      });
     }
     return;
   }
@@ -116,13 +204,31 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  if ((request.method === 'GET' || request.method === 'HEAD') && !urlPath.startsWith('/api/')) {
+    const resolved = await resolveStaticFile(urlPath);
+    if (resolved) {
+      const ext = path.extname(resolved.filePath).toLowerCase();
+      response.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'Content-Length': resolved.size,
+        'Cache-Control': cacheControlForPath(resolved.requestPath),
+      });
+      if (request.method === 'HEAD') {
+        response.end();
+        return;
+      }
+      createReadStream(resolved.filePath).pipe(response);
+      return;
+    }
+  }
+
   sendJson(response, 404, { error: 'Not found.' });
 });
 
 server.listen(port, () => {
   const aiConfig = resolveAiConfig();
   const aiLabel = aiConfig.configured ? `AI ready (${aiConfig.provider})` : 'AI not configured (set GEMINI_API_KEY or OPENAI_API_KEY in .env)';
-  console.log(`ArogyaMitra API listening on port ${port} — ${aiLabel}.`);
+  console.log(`ArogyaMitra server listening on port ${port} — ${aiLabel}.`);
 });
 
 function closeServer() {

@@ -1,13 +1,33 @@
-# ArogyaMitra sync API
+# ArogyaMitra
 
-This service is the server-side foundation for a Turso/libSQL database. The web app continues to use IndexedDB while offline. Cloud sync is deliberately disabled until worker authentication and per-worker data access are implemented; `/api/sync` currently returns HTTP 503 and does not store or accept records.
+Offline-first AI & voice health-worker companion for ASHA and ANM field teams.
 
-## Configure Turso
+## Online + Offline Working Modes
 
-1. Create a Turso database and an authentication token in the Turso dashboard.
-2. Copy `.env.example` to `.env` and set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. Keep `.env` private and never add secrets to `VITE_` variables or browser code.
-3. Install dependencies with `npm install`.
-4. Create the tables with `npm run migrate`.
-5. Start the health endpoint with `npm start`; check `GET /api/health`.
+- **Online mode**: Served by Node ([server.js](server.js)), providing `/api/assistant` powered by **Gemini** (`GEMINI_API_KEY`) and/or **OpenAI** (`OPENAI_API_KEY`), including microphone audio transcription (`MediaRecorder`) and spoken replies (`speechSynthesis`).
+- **Offline mode (PWA + IndexedDB)**: [public/sw.js](public/sw.js) precaches the web app shell and static assets so the app loads offline, household/visit/note records persist locally in IndexedDB, and the AI Health Assistant automatically switches to the local danger-sign & protocol engine when offline.
 
-The schema scopes records by `owner_id`, but the API does not assign that identity or allow writes yet. Do not expose this service as a data-sync endpoint until authenticated identity, authorization, and the corresponding web-app sign-in flow are implemented.
+## Local Development
+
+1. Install dependencies: `npm install`
+2. Copy `.env.example` to `.env` and add `GEMINI_API_KEY` or `OPENAI_API_KEY` (optional — works in offline local mode without a key).
+3. Start the API server: `npm run server`
+4. Start the Vite frontend: `npm run dev`
+
+## Deploy on Render
+
+This repository includes [render.yaml](render.yaml) configured as a **Node Web Service** (`npm ci && npm run build` -> `npm start`) so a single Render service serves both the PWA frontend and the `/api/*` backend over HTTPS:
+
+1. In Render, choose **New + -> Blueprint** (or **New Web Service**) and connect `https://github.com/arun080506/ArogyaMitra---Ai.git`.
+2. Render automatically picks up:
+   - **Build Command**: `npm ci && npm run build`
+   - **Start Command**: `npm start`
+   - **Health Check Path**: `/api/health`
+3. In Render **Environment**, set either `GEMINI_API_KEY` or `OPENAI_API_KEY` (never expose API keys in `VITE_` variables).
+4. Once deployed, open the HTTPS URL once while online so the Service Worker caches the app for offline field use.
+
+## Optional Turso Database Setup
+
+1. Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in `.env` or Render Environment.
+2. Run `npm run migrate`.
+3. Check `GET /api/health`. Cloud record sync (`/api/sync`) remains disabled until worker authentication is implemented.
