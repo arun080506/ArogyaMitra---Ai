@@ -17,6 +17,7 @@ describe('resolveAiConfig', () => {
     const config = resolveAiConfig({ GEMINI_API_KEY: 'test-gemini-key' });
     expect(config.configured).toBe(true);
     expect(config.provider).toBe('gemini');
+    expect(config.geminiModel).toBe('gemini-3.5-flash-lite');
     expect(config.availableProviders).toEqual(['gemini']);
   });
 

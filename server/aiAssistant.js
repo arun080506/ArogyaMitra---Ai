@@ -49,7 +49,7 @@ export function resolveAiConfig(env = process.env) {
     availableProviders,
     geminiKey,
     openaiKey,
-    geminiModel: (env.GEMINI_MODEL || 'gemini-2.5-flash').trim(),
+    geminiModel: (env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
     openaiModel: (env.OPENAI_MODEL || 'gpt-4o-mini').trim(),
     openaiTranscribeModel: (env.OPENAI_TRANSCRIBE_MODEL || 'whisper-1').trim(),
   };
@@ -147,39 +147,51 @@ async function callGemini({ config, question, audioBase64, mimeType, language, h
 
   contents.push({ role: 'user', parts: userParts });
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel)}:generateContent`;
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': config.geminiKey,
-    },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents,
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: 'application/json',
+  const modelsToTry = [...new Set([config.geminiModel, 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'])];
+  let lastError = null;
+
+  for (const model of modelsToTry) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': config.geminiKey,
       },
-    }),
-  });
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents,
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+        },
+      }),
+    });
 
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const detail = data?.error?.message || `Gemini API returned HTTP ${response.status}.`;
-    throw new Error(detail);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = data?.error?.message || `Gemini API returned HTTP ${response.status}.`;
+      const isModelUnavailable =
+        response.status === 404 ||
+        /no longer available|not found|not supported for generateContent/i.test(detail);
+      lastError = new Error(detail);
+      if (isModelUnavailable) continue;
+      throw lastError;
+    }
+
+    const text = data?.candidates?.[0]?.content?.parts
+      ?.map((part) => part?.text || '')
+      .join('')
+      .trim();
+
+    if (!text) {
+      throw new Error('Gemini API returned an empty response.');
+    }
+
+    return parseStructuredAssistantJson(text, undefined);
   }
 
-  const text = data?.candidates?.[0]?.content?.parts
-    ?.map((part) => part?.text || '')
-    .join('')
-    .trim();
-
-  if (!text) {
-    throw new Error('Gemini API returned an empty response.');
-  }
-
-  return parseStructuredAssistantJson(text, undefined);
+  throw lastError || new Error('Gemini API request failed.');
 }
 
 async function transcribeWithOpenAI({ config, audioBase64, mimeType, language }) {
