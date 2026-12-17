@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   blobToBase64,
   describeMicrophoneError,
+  getOnDeviceSpeechRecognition,
   isMicrophoneRecordingSupported,
   isSpeechSynthesisSupported,
   pickRecorderMimeType,
+  type OnDeviceSpeechRecognition,
   type VoiceLang,
 } from '../core/voice';
 
@@ -24,12 +26,14 @@ export function useVoiceAssistant() {
   const [voiceLang, setVoiceLang] = useState<VoiceLang>('en-IN');
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const offlineSpeechSupported = getOnDeviceSpeechRecognition() !== null;
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const timerRef = useRef<number | null>(null);
   const cancelledRef = useRef(false);
+  const recognitionRef = useRef<OnDeviceSpeechRecognition | null>(null);
 
   const stopTracks = useCallback(() => {
     if (timerRef.current !== null) {
@@ -144,16 +148,101 @@ export function useVoiceAssistant() {
   );
 
   const stopRecording = useCallback(() => {
+    const recognition = recognitionRef.current;
+    if (recognition) {
+      recognition.stop();
+      return;
+    }
     const recorder = recorderRef.current;
     if (recorder && recorder.state !== 'inactive') {
       recorder.stop();
     }
   }, []);
 
+  const startOfflineRecording = useCallback(
+    async (onTranscript: (text: string) => void) => {
+      const SpeechRecognition = getOnDeviceSpeechRecognition();
+      if (!SpeechRecognition) {
+        setVoiceError('On-device voice is not available in this browser. Use a browser with local speech recognition or type your question.');
+        return;
+      }
+
+      stopSpeaking();
+      setVoiceError(null);
+      cancelledRef.current = false;
+
+      try {
+        const availability = await SpeechRecognition.available({
+          langs: [voiceLang],
+          processLocally: true,
+        });
+        if (availability !== 'available') {
+          setVoiceError(
+            availability === 'downloadable' || availability === 'downloading'
+              ? 'The on-device voice language is not ready. Connect once to download it, then try offline voice again.'
+              : 'On-device voice recognition is unavailable for this language.',
+          );
+          return;
+        }
+
+        const recognition = new SpeechRecognition({ lang: voiceLang, processLocally: true });
+        recognition.continuous = false;
+        recognition.interimResults = false;
+        recognitionRef.current = recognition;
+
+        let transcript = '';
+        recognition.onresult = (event) => {
+          for (let i = 0; i < event.results.length; i += 1) {
+            const result = event.results[i];
+            if (result.isFinal) transcript += result[0].transcript;
+          }
+        };
+        recognition.onerror = (event) => {
+          recognitionRef.current = null;
+          cancelledRef.current = true;
+          stopTracks();
+          setRecording(false);
+          setVoiceError(
+            event.error === 'not-allowed'
+              ? 'Microphone permission was denied. Allow microphone access in your browser settings and try again.'
+              : 'On-device voice recognition failed. Please try again or type your question.',
+          );
+        };
+        recognition.onend = () => {
+          recognitionRef.current = null;
+          stopTracks();
+          setRecording(false);
+          if (cancelledRef.current) return;
+          const cleanTranscript = transcript.trim();
+          if (!cleanTranscript) {
+            setVoiceError('No speech was recognized. Please try again or type your question.');
+            return;
+          }
+          onTranscript(cleanTranscript);
+        };
+
+        setRecordingSeconds(0);
+        setRecording(true);
+        timerRef.current = window.setInterval(() => {
+          setRecordingSeconds((s) => s + 1);
+        }, 1000);
+        recognition.start();
+      } catch (error) {
+        recognitionRef.current = null;
+        stopTracks();
+        setRecording(false);
+        setVoiceError(describeMicrophoneError(error));
+      }
+    },
+    [stopSpeaking, stopTracks, voiceLang],
+  );
+
   useEffect(() => {
     return () => {
       cancelledRef.current = true;
       const recorder = recorderRef.current;
+      const recognition = recognitionRef.current;
+      if (recognition) recognition.stop();
       if (recorder && recorder.state !== 'inactive') {
         recorder.stop();
       }
@@ -166,6 +255,7 @@ export function useVoiceAssistant() {
 
   return {
     recordingSupported,
+    offlineSpeechSupported,
     speechSupported,
     recording,
     recordingSeconds,
@@ -178,6 +268,7 @@ export function useVoiceAssistant() {
     voiceError,
     setVoiceError,
     startRecording,
+    startOfflineRecording,
     stopRecording,
     speak,
     stopSpeaking,

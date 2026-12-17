@@ -2,6 +2,29 @@ import type { AssistantResult } from '../types';
 
 export type VoiceLang = 'en-IN' | 'en-US' | 'hi-IN';
 
+export type OnDeviceSpeechAvailability = 'available' | 'downloadable' | 'downloading' | 'unavailable';
+
+export interface OnDeviceSpeechRecognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: {
+    results: ArrayLike<{
+      isFinal: boolean;
+      0: { transcript: string };
+    }>;
+  }) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+export interface OnDeviceSpeechRecognitionConstructor {
+  new (options: { lang: string; processLocally: true }): OnDeviceSpeechRecognition;
+  available: (options: { langs: string[]; processLocally: true }) => Promise<OnDeviceSpeechAvailability>;
+}
+
 export const VOICE_LANGUAGES: readonly { code: VoiceLang; label: string }[] = [
   { code: 'en-IN', label: 'English (India)' },
   { code: 'en-US', label: 'English (US)' },
@@ -44,6 +67,18 @@ export function isMicrophoneRecordingSupported(
     typeof candidate.navigator?.mediaDevices?.getUserMedia === 'function' &&
     typeof candidate.MediaRecorder === 'function'
   );
+}
+
+/** Returns the browser's on-device speech recognizer when it is available. */
+export function getOnDeviceSpeechRecognition(
+  host: unknown = typeof window !== 'undefined' ? window : undefined,
+): OnDeviceSpeechRecognitionConstructor | null {
+  if (!host || typeof host !== 'object') return null;
+  const candidate = host as {
+    SpeechRecognition?: OnDeviceSpeechRecognitionConstructor;
+  };
+  const ctor = candidate.SpeechRecognition;
+  return typeof ctor === 'function' && typeof ctor.available === 'function' ? ctor : null;
 }
 
 /** Picks the best supported audio MIME type for MediaRecorder. */

@@ -3,6 +3,7 @@ import type { AssistantResult } from '../types';
 import {
   buildSpokenResponse,
   describeMicrophoneError,
+  getOnDeviceSpeechRecognition,
   isMicrophoneRecordingSupported,
   isSpeechSynthesisSupported,
   pickRecorderMimeType,
@@ -83,5 +84,13 @@ describe('browser capability detection', () => {
       }),
     ).toBe(true);
     expect(isSpeechSynthesisSupported({})).toBe(false);
+  });
+
+  it('detects on-device speech recognition support', () => {
+    class MockSpeechRecognition {
+      static available = async () => 'available' as const;
+    }
+    expect(getOnDeviceSpeechRecognition({ SpeechRecognition: MockSpeechRecognition })).toBe(MockSpeechRecognition);
+    expect(getOnDeviceSpeechRecognition({})).toBeNull();
   });
 });

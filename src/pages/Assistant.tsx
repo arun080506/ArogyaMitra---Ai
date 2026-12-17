@@ -121,6 +121,7 @@ export function Assistant() {
 
   const {
     recordingSupported,
+    offlineSpeechSupported,
     speechSupported,
     recording,
     recordingSeconds,
@@ -133,6 +134,7 @@ export function Assistant() {
     voiceError,
     setVoiceError,
     startRecording,
+    startOfflineRecording,
     stopRecording,
     speak,
     stopSpeaking,
@@ -268,8 +270,14 @@ export function Assistant() {
       stopRecording();
       return;
     }
+    if (!online && offlineSpeechSupported) {
+      void startOfflineRecording((text) => {
+        void runAssistantRef.current({ question: text });
+      });
+      return;
+    }
     if (!online) {
-      setVoiceError('You are offline — voice transcription requires internet. Type your question or tap an example below for offline guidance.');
+      setVoiceError('On-device voice is unavailable in this browser. Use a browser with local speech recognition or type your question.');
       return;
     }
     if (aiStatus && !aiStatus.configured) {
@@ -295,7 +303,9 @@ export function Assistant() {
       : speaking
         ? 'Speaking response…'
         : !online
-          ? 'Offline mode · Local safety & protocol engine active'
+          ? offlineSpeechSupported
+            ? 'Offline mode · On-device voice & local protocol engine ready'
+            : 'Offline mode · Local safety & protocol engine active'
           : aiStatus?.configured
             ? `Online · ${formatProviderName(aiStatus.provider)} & voice ready`
             : aiStatus && !aiStatus.configured
@@ -311,7 +321,10 @@ export function Assistant() {
 
       {!online && (
         <div className="mb-4 rounded-md border border-brand-200 bg-brand-50 p-3 text-sm text-brand-900" role="status">
-          <strong>Offline mode active.</strong> Typed questions and quick examples run locally on this device using built-in safety rules and protocol guidance, with spoken replies.
+          <strong>Offline mode active.</strong>{' '}
+          {offlineSpeechSupported
+            ? 'Tap Speak for on-device voice recognition, or type a question. Answers run locally with spoken replies.'
+            : 'Typed questions and quick examples run locally on this device using built-in safety rules and protocol guidance, with spoken replies.'}
         </div>
       )}
 
@@ -420,7 +433,11 @@ export function Assistant() {
         {chat.length === 0 && !loading && (
           <EmptyState
             title="No questions yet"
-            hint={online ? 'Type a question, tap an example above, or tap Speak to ask with your microphone.' : 'Type a question or tap an example above for offline safety & protocol guidance.'}
+            hint={online
+              ? 'Type a question, tap an example above, or tap Speak to ask with your microphone.'
+              : offlineSpeechSupported
+                ? 'Tap Speak for on-device voice recognition, or type a question for offline guidance.'
+                : 'Type a question or tap an example above for offline safety & protocol guidance.'}
           />
         )}
         {chat.map((m) =>
@@ -465,10 +482,12 @@ export function Assistant() {
           <button
             type="button"
             onClick={handleMicToggle}
-            disabled={!recordingSupported || loading}
+            disabled={(!recordingSupported && !(offlineSpeechSupported && !online)) || loading}
             aria-pressed={recording}
             aria-label={recording ? 'Stop recording and send' : 'Record voice question'}
-            title={recordingSupported ? (recording ? 'Stop recording and send to AI' : 'Record a voice question') : 'Microphone recording is not supported in this browser'}
+            title={recordingSupported || (offlineSpeechSupported && !online)
+              ? (recording ? 'Stop recording and send' : 'Record a voice question')
+              : 'Voice recording is not supported in this browser'}
             className={`${recording ? 'btn-danger' : 'btn-secondary'} flex-1 gap-1.5 sm:flex-none`}
           >
             <MicIcon active={recording} />

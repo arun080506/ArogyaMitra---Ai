@@ -103,6 +103,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [guard, households, today],
   );
 
+  const saveNote = useCallback<AppData['saveNote']>(
+    (householdId, text) =>
+      guard(async () => {
+        const note: VisitNote = {
+          id: crypto.randomUUID(),
+          householdId,
+          text,
+          createdAt: new Date().toISOString(),
+        };
+        await repository.saveNote(note);
+        await enqueue('note', note);
+        setNotes((prev) => [...prev, note]);
+      }),
+    [guard],
+  );
+
   const appendChat = useCallback<AppData['appendChat']>(
     (messages) =>
       guard(async () => {
