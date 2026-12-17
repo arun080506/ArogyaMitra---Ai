@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { BUCKET_LABELS, planVisits, type Bucket, type PlannedVisit } from '../core/priority';
-import { EmptyState, ErrorBanner, Modal, PageHeader, PriorityBadge } from '../components/ui';
+import { EmptyState, ErrorBanner, PageHeader, PriorityBadge } from '../components/ui';
 import { overdueText } from '../components/PlanFormatting';
 import { WeightsEditor } from '../components/WeightsEditor';
 import { useAppData } from '../state/AppContext';
@@ -105,12 +105,10 @@ function VisitRow({
   visit,
   saving,
   onStatusChange,
-  onAddNote,
 }: {
   visit: PlannedVisit;
   saving: boolean;
   onStatusChange: (household: Household, status: VisitStatus) => void;
-  onAddNote: (household: Household) => void;
 }) {
   const [open, setOpen] = useState(false);
   const h = visit.household;
@@ -124,7 +122,6 @@ function VisitRow({
         <div className="flex flex-wrap items-center justify-end gap-2">
           <PriorityBadge priority={h.priority} />
           <button className="text-xs font-semibold underline" aria-expanded={open} onClick={() => setOpen(!open)}>Score {visit.score}</button>
-          <button className="btn-secondary !min-h-[40px]" onClick={() => onAddNote(h)}>Add note</button>
           <VisitStatusButtons status={h.status} disabled={saving} onChange={(status) => onStatusChange(h, status)} />
         </div>
       </div>
@@ -140,13 +137,9 @@ function VisitRow({
 }
 
 export function Planner() {
-  const { households, weights, notes, saveHousehold, saveNote, today } = useAppData();
+  const { households, weights, notes, saveHousehold, today } = useAppData();
   const [savingHouseholdId, setSavingHouseholdId] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
-  const [noteHousehold, setNoteHousehold] = useState<Household | null>(null);
-  const [noteText, setNoteText] = useState('');
-  const [savingNote, setSavingNote] = useState(false);
-  const [noteError, setNoteError] = useState<string | null>(null);
   const [showAllUpcoming, setShowAllUpcoming] = useState(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
 
@@ -190,36 +183,6 @@ export function Planner() {
     }
   };
 
-  const resetNoteDialog = () => {
-    setNoteHousehold(null);
-    setNoteText('');
-    setNoteError(null);
-  };
-
-  const closeNoteDialog = () => {
-    if (!savingNote) resetNoteDialog();
-  };
-
-  const submitNote = async () => {
-    if (!noteHousehold || savingNote) return;
-    const text = noteText.trim();
-    if (!text) {
-      setNoteError('Enter a visit note before saving.');
-      return;
-    }
-    setSavingNote(true);
-    setNoteError(null);
-    try {
-      await saveNote(noteHousehold.id, text);
-      resetNoteDialog();
-    } catch (error) {
-      logger.error('Visit note save failed.', error);
-      setNoteError('Could not save the visit note. Please try again.');
-    } finally {
-      setSavingNote(false);
-    }
-  };
-
   return (
     <>
       <PageHeader
@@ -252,7 +215,6 @@ export function Planner() {
                     visit={v}
                     saving={savingHouseholdId !== null}
                     onStatusChange={(household, status) => void updateVisitStatus(household, status)}
-                    onAddNote={setNoteHousehold}
                   />
                 ))}
               </ul>
@@ -278,7 +240,6 @@ export function Planner() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <PriorityBadge priority={household.priority} />
-                  <button className="btn-secondary !min-h-[40px]" onClick={() => setNoteHousehold(household)}>Add note</button>
                   <VisitStatusButtons
                     status={household.status}
                     disabled={savingHouseholdId !== null}
@@ -300,31 +261,6 @@ export function Planner() {
           </ul>
         )}
       </section>
-
-      {noteHousehold && (
-        <Modal title={`Add visit note for ${noteHousehold.id}`} onClose={closeNoteDialog}>
-          <form onSubmit={(event) => { event.preventDefault(); void submitNote(); }}>
-            <label htmlFor="visit-note" className="block text-sm font-semibold text-slate-800">Visit note</label>
-            <textarea
-              id="visit-note"
-              value={noteText}
-              onChange={(event) => setNoteText(event.target.value)}
-              rows={5}
-              maxLength={2000}
-              disabled={savingNote}
-              autoFocus
-              className="mt-2 w-full rounded-md border border-slate-400 p-3 text-sm"
-              placeholder="Record observations, actions, or follow-up..."
-            />
-            <p className="mt-1 text-xs text-slate-600">{noteText.length}/2000 characters</p>
-            {noteError && <ErrorBanner message={noteError} />}
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" className="btn-secondary" disabled={savingNote} onClick={closeNoteDialog}>Cancel</button>
-              <button type="submit" className="btn-primary" disabled={savingNote}>{savingNote ? 'Saving...' : 'Save note'}</button>
-            </div>
-          </form>
-        </Modal>
-      )}
     </>
   );
 }
