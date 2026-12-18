@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createVisitNote, removeNote, replaceNote, sortNotesNewestFirst, updateVisitNote } from '../core/notes';
 import { generateDemoHouseholds, formatHouseholdId, updateLegacyDemoVillages } from '../data/demoHouseholds';
 import { repository } from '../storage/repository';
 import { enqueue, flushQueue, pendingCount, type FlushResult } from '../storage/syncQueue';
@@ -19,6 +20,8 @@ interface AppData {
   pendingSync: number;
   saveHousehold: (draft: Omit<Household, 'id' | 'isDemo'> & { id?: string }) => Promise<void>;
   saveNote: (householdId: string, text: string) => Promise<void>;
+  updateNote: (noteId: string, text: string) => Promise<void>;
+  deleteNote: (noteId: string) => Promise<void>;
   appendChat: (messages: ChatMessage[]) => Promise<void>;
   clearChat: () => Promise<void>;
   saveWeights: (w: PriorityWeights) => Promise<void>;
@@ -57,7 +60,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await repository.saveHouseholds(h);
     }
     setHouseholds(h.sort((a, b) => a.id.localeCompare(b.id)));
-    setNotes(n);
+    setNotes(sortNotesNewestFirst(n));
     setChat(c);
     setWeights(w);
     setPendingSync(p);
@@ -117,15 +120,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const saveNote = useCallback<AppData['saveNote']>(
     (householdId, text) =>
       guard(async () => {
-        const note: VisitNote = {
-          id: crypto.randomUUID(),
-          householdId,
-          text,
-          createdAt: new Date().toISOString(),
-        };
+        const note = createVisitNote(householdId, text);
         await repository.saveNote(note);
-        await enqueue('note', note);
-        setNotes((prev) => [note, ...prev]);
+        await enqueue('note', note, 'upsert');
+        setNotes((prev) => sortNotesNewestFirst([note, ...prev]));
+      }),
+    [guard],
+  );
+
+  const updateNote = useCallback<AppData['updateNote']>(
+    (noteId, text) =>
+      guard(async () => {
+        const existing = notes.find((note) => note.id === noteId);
+        if (!existing) throw new Error('Visit note not found.');
+        const updated = updateVisitNote(existing, text);
+        await repository.saveNote(updated);
+        await enqueue('note', updated, 'upsert');
+        setNotes((prev) => replaceNote(prev, updated));
+      }),
+    [guard, notes],
+  );
+
+  const deleteNote = useCallback<AppData['deleteNote']>(
+    (noteId) =>
+      guard(async () => {
+        await repository.deleteNote(noteId);
+        await enqueue('note', { id: noteId }, 'delete');
+        setNotes((prev) => removeNote(prev, noteId));
       }),
     [guard],
   );
@@ -152,7 +173,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value: AppData = {
     status, error, today, households, notes, chat, weights, pendingSync,
-    saveHousehold, saveNote, appendChat, clearChat, saveWeights, resetDemoData, syncNow,
+    saveHousehold, saveNote, updateNote, deleteNote, appendChat, clearChat, saveWeights, resetDemoData, syncNow,
   };
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

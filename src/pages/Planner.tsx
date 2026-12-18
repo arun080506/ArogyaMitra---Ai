@@ -1,96 +1,44 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState } from 'react';
 import { BUCKET_LABELS, planVisits, type Bucket, type PlannedVisit } from '../core/priority';
+import { groupNotesByHousehold, sortNotesNewestFirst } from '../core/notes';
 import { EmptyState, ErrorBanner, PageHeader, PriorityBadge } from '../components/ui';
+import { CompleteVisitForm, HouseholdVisitNotes, VisitNoteItem } from '../components/VisitNotes';
 import { overdueText } from '../components/PlanFormatting';
 import { WeightsEditor } from '../components/WeightsEditor';
 import { useAppData } from '../state/AppContext';
-import type { Household, VisitStatus } from '../types';
-import { APP_CONFIG } from '../config/appConfig';
+import type { Household, VisitNote, VisitStatus } from '../types';
 import { logger } from '../utils/logger';
 import { downloadPlannerExcel } from '../utils/excelReport';
 
 const BUCKETS: Bucket[] = [1, 2, 3, 4];
 const UPCOMING_LIMIT = 15;
 
-function VisitNoteForm({ householdId }: { householdId: string }) {
-  const { saveNote } = useAppData();
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const trimmed = text.trim();
-    if (!trimmed) {
-      setError('Enter a note before saving.');
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    try {
-      await saveNote(householdId, trimmed);
-      setText('');
-      setOpen(false);
-    } catch {
-      setError('Could not save the visit note.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="mt-2 w-full">
-      {!open ? (
-        <button className="btn-secondary !min-h-[40px]" type="button" onClick={() => setOpen(true)}>Add note</button>
-      ) : (
-        <form className="rounded-lg border border-slate-200 bg-white p-3" onSubmit={submit}>
-          {error && <ErrorBanner message={error} />}
-          <label className="block">
-            <span className="label">Visit note</span>
-            <textarea
-              className="field min-h-[96px]"
-              value={text}
-              maxLength={APP_CONFIG.limits.noteChars}
-              placeholder="Record observations or follow-up details"
-              onChange={(event) => setText(event.target.value)}
-              disabled={saving}
-            />
-          </label>
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <span className="text-xs text-slate-600">{text.length}/{APP_CONFIG.limits.noteChars}</span>
-            <div className="flex gap-2">
-              <button className="btn-secondary" type="button" disabled={saving} onClick={() => { setOpen(false); setError(null); }}>Cancel</button>
-              <button className="btn-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save note'}</button>
-            </div>
-          </div>
-        </form>
-      )}
-    </div>
-  );
-}
-
 function VisitStatusButtons({
   status,
   disabled,
+  completing = false,
   onChange,
 }: {
   status: VisitStatus;
   disabled: boolean;
+  completing?: boolean;
   onChange: (status: VisitStatus) => void;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-2" role="group" aria-label="Visit status">
       <button
-        className={status === 'Completed' ? 'btn-primary !min-h-[40px]' : 'btn-secondary !min-h-[40px]'}
+        type="button"
+        className={status === 'Completed' || completing ? 'btn-primary !min-h-[40px]' : 'btn-secondary !min-h-[40px]'}
         aria-pressed={status === 'Completed'}
+        aria-expanded={status === 'Pending' ? completing : undefined}
         disabled={disabled || status === 'Completed'}
         onClick={() => onChange('Completed')}
       >
         Completed
       </button>
       <button
-        className={status === 'Pending' ? 'btn-primary !min-h-[40px]' : 'btn-secondary !min-h-[40px]'}
+        type="button"
+        className={status === 'Pending' && !completing ? 'btn-primary !min-h-[40px]' : 'btn-secondary !min-h-[40px]'}
         aria-pressed={status === 'Pending'}
         disabled={disabled || status === 'Pending'}
         onClick={() => onChange('Pending')}
@@ -103,14 +51,17 @@ function VisitStatusButtons({
 
 function VisitRow({
   visit,
+  notes,
   saving,
-  onStatusChange,
+  onComplete,
 }: {
   visit: PlannedVisit;
+  notes: VisitNote[];
   saving: boolean;
-  onStatusChange: (household: Household, status: VisitStatus) => void;
+  onComplete: (household: Household, noteText: string) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const [completing, setCompleting] = useState(false);
   const h = visit.household;
   return (
     <li className="py-3 text-sm">
@@ -121,11 +72,29 @@ function VisitRow({
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <PriorityBadge priority={h.priority} />
-          <button className="text-xs font-semibold underline" aria-expanded={open} onClick={() => setOpen(!open)}>Score {visit.score}</button>
-          <VisitStatusButtons status={h.status} disabled={saving} onChange={(status) => onStatusChange(h, status)} />
+          <button type="button" className="text-xs font-semibold underline" aria-expanded={open} onClick={() => setOpen(!open)}>Score {visit.score}</button>
+          <VisitStatusButtons
+            status={h.status}
+            disabled={saving}
+            completing={completing}
+            onChange={(status) => {
+              if (status === 'Completed') setCompleting((prev) => !prev);
+            }}
+          />
         </div>
       </div>
-      <VisitNoteForm householdId={h.id} />
+      {completing && (
+        <CompleteVisitForm
+          householdId={h.id}
+          disabled={saving}
+          onComplete={async (noteText) => {
+            await onComplete(h, noteText);
+            setCompleting(false);
+          }}
+          onCancel={() => setCompleting(false)}
+        />
+      )}
+      <HouseholdVisitNotes householdId={h.id} notes={notes} hideComposer={completing} />
       {open && (
         <ul className="mt-2 rounded bg-slate-100 p-2 text-xs">
           {visit.parts.map((p) => <li key={p.label}>{p.label}: <strong>+{p.points}</strong></li>)}
@@ -137,7 +106,7 @@ function VisitRow({
 }
 
 export function Planner() {
-  const { households, weights, notes, saveHousehold, today } = useAppData();
+  const { households, weights, notes, saveHousehold, saveNote, today } = useAppData();
   const [savingHouseholdId, setSavingHouseholdId] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [showAllUpcoming, setShowAllUpcoming] = useState(false);
@@ -149,7 +118,9 @@ export function Planner() {
       .sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? '') || a.id.localeCompare(b.id)),
     [households],
   );
-  const recentNotes = useMemo(() => [...notes].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8), [notes]);
+  const notesByHousehold = useMemo(() => groupNotesByHousehold(notes), [notes]);
+  const householdById = useMemo(() => new Map(households.map((h) => [h.id, h])), [households]);
+  const recentNotes = useMemo(() => sortNotesNewestFirst(notes).slice(0, 8), [notes]);
   const exportPlan = () => {
     try {
       downloadPlannerExcel(plan, today);
@@ -160,21 +131,43 @@ export function Planner() {
     }
   };
 
+  const persistHouseholdStatus = async (household: Household, status: VisitStatus) => {
+    await saveHousehold({
+      id: household.id,
+      village: household.village,
+      memberCategory: household.memberCategory,
+      visitType: household.visitType,
+      dueDate: household.dueDate,
+      priority: household.priority,
+      status,
+      completedAt: status === 'Completed' ? today : undefined,
+    });
+  };
+
+  const completeVisit = async (household: Household, noteText: string) => {
+    if (household.status === 'Completed' || savingHouseholdId) return;
+    setSavingHouseholdId(household.id);
+    setStatusError(null);
+    try {
+      const trimmed = noteText.trim();
+      if (trimmed) {
+        await saveNote(household.id, trimmed);
+      }
+      await persistHouseholdStatus(household, 'Completed');
+    } catch (error) {
+      logger.error('Visit completion failed.', error);
+      throw error;
+    } finally {
+      setSavingHouseholdId(null);
+    }
+  };
+
   const updateVisitStatus = async (household: Household, status: VisitStatus) => {
     if (household.status === status || savingHouseholdId) return;
     setSavingHouseholdId(household.id);
     setStatusError(null);
     try {
-      await saveHousehold({
-        id: household.id,
-        village: household.village,
-        memberCategory: household.memberCategory,
-        visitType: household.visitType,
-        dueDate: household.dueDate,
-        priority: household.priority,
-        status,
-        completedAt: status === 'Completed' ? today : undefined,
-      });
+      await persistHouseholdStatus(household, status);
     } catch (error) {
       logger.error('Visit status update failed.', error);
       setStatusError('Could not update the visit status. Please try again.');
@@ -213,8 +206,9 @@ export function Planner() {
                   <VisitRow
                     key={v.household.id}
                     visit={v}
+                    notes={notesByHousehold.get(v.household.id) ?? []}
                     saving={savingHouseholdId !== null}
-                    onStatusChange={(household, status) => void updateVisitStatus(household, status)}
+                    onComplete={completeVisit}
                   />
                 ))}
               </ul>
@@ -233,20 +227,25 @@ export function Planner() {
         {completedHouseholds.length === 0 ? <p className="mt-2 text-sm text-slate-600">No completed visits.</p> : (
           <ul className="divide-y divide-slate-200">
             {completedHouseholds.map((household) => (
-              <li key={household.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                <div>
-                  <strong>{household.id}</strong> · {household.village} · {household.memberCategory}
-                  <span className="block text-slate-700">{household.visitType} · due {household.dueDate}</span>
+              <li key={household.id} className="py-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <strong>{household.id}</strong> · {household.village} · {household.memberCategory}
+                    <span className="block text-slate-700">
+                      {household.visitType} · due {household.dueDate}
+                      {household.completedAt && ` · completed ${household.completedAt}`}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <PriorityBadge priority={household.priority} />
+                    <VisitStatusButtons
+                      status={household.status}
+                      disabled={savingHouseholdId !== null}
+                      onChange={(status) => void updateVisitStatus(household, status)}
+                    />
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <PriorityBadge priority={household.priority} />
-                  <VisitStatusButtons
-                    status={household.status}
-                    disabled={savingHouseholdId !== null}
-                    onChange={(status) => void updateVisitStatus(household, status)}
-                  />
-                  <VisitNoteForm householdId={household.id} />
-                </div>
+                <HouseholdVisitNotes householdId={household.id} notes={notesByHousehold.get(household.id) ?? []} />
               </li>
             ))}
           </ul>
@@ -256,8 +255,16 @@ export function Planner() {
       <section className="card" aria-labelledby="notes-h">
         <h2 id="notes-h" className="font-display text-lg font-bold text-brand-900">Recent visit notes</h2>
         {recentNotes.length === 0 ? <EmptyState title="No notes yet" hint="Saved visit notes will appear here." /> : (
-          <ul className="mt-2 divide-y divide-slate-200 text-sm">
-            {recentNotes.map((n) => <li key={n.id} className="py-2"><strong>{n.householdId}</strong> · {new Date(n.createdAt).toLocaleString()}<br />{n.text}</li>)}
+          <ul className="mt-2 space-y-2">
+            {recentNotes.map((n) => {
+              const household = householdById.get(n.householdId);
+              const label = household ? `${n.householdId} · ${household.village}` : n.householdId;
+              return (
+                <li key={n.id}>
+                  <VisitNoteItem note={n} householdLabel={label} />
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

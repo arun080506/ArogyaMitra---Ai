@@ -20,6 +20,7 @@ export interface VisitNote {
   householdId: string;
   text: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export type ResponseCategory = 'ANSWER' | 'REFUSE' | 'REFER_NOW';
@@ -93,7 +94,7 @@ export interface PriorityWeights {
 export interface SyncItem {
   id: string;
   entity: 'household' | 'note';
-  op: 'upsert';
+  op: 'upsert' | 'delete';
   payload: unknown;
   createdAt: string;
 }

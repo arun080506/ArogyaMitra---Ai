@@ -9,9 +9,13 @@ export type FlushResult =
   | { status: 'done'; sent: number }
   | { status: 'failed'; sent: number; message: string };
 
-export async function enqueue(entity: SyncItem['entity'], payload: unknown): Promise<void> {
+export async function enqueue(
+  entity: SyncItem['entity'],
+  payload: unknown,
+  op: SyncItem['op'] = 'upsert',
+): Promise<void> {
   const id = `${Date.now()}-${crypto.randomUUID()}`;
-  await putOne<SyncItem>('syncQueue', { id, entity, op: 'upsert', payload, createdAt: new Date().toISOString() });
+  await putOne<SyncItem>('syncQueue', { id, entity, op, payload, createdAt: new Date().toISOString() });
 }
 
 export async function pendingCount(): Promise<number> {

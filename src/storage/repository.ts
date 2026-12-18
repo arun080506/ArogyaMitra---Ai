@@ -1,6 +1,6 @@
 import { DEFAULT_WEIGHTS } from '../config/appConfig';
 import type { ChatMessage, Household, PriorityWeights, VisitNote } from '../types';
-import { clearStore, getAll, getOne, putMany, putOne } from './idb';
+import { clearStore, deleteOne, getAll, getOne, putMany, putOne } from './idb';
 
 interface SettingRecord<T> {
   key: string;
@@ -21,6 +21,7 @@ export const repository = {
   saveHouseholds: (list: Household[]) => putMany('households', list),
   loadNotes: () => getAll<VisitNote>('notes'),
   saveNote: (n: VisitNote) => putOne('notes', n),
+  deleteNote: (id: string) => deleteOne('notes', id),
   loadChat: async () => (await getAll<ChatMessage>('chat')).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
   saveChat: (messages: ChatMessage[]) => putMany('chat', messages),
   clearChat: () => clearStore('chat'),
