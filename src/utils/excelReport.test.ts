@@ -99,7 +99,9 @@ describe('createExcelReport', () => {
     expect(completedSheet).toContain('Household ID');
     expect(chatSheet).toContain('How do I prepare ORS?');
     expect(chatSheet).toContain('Demo pack');
-    expect(protocolsSheet).toContain('DEMO - not reviewed against official guidelines');
+    expect(protocolsSheet).toContain('Government guideline-derived · pending clinical validation');
+    expect(protocolsSheet).toContain('Samagra Shishu Bal Swasthya Karyakram (SSBSK)');
+    expect(protocolsSheet).toContain('Care for mothers and babies during heatwaves and high temperatures');
     expect(safetySheet).toContain('Expected category');
   });
 
