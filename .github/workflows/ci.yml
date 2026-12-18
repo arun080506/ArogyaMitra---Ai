@@ -22,6 +22,10 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Report dependency advisories
+        run: |
+          npm audit --json > npm-audit.json || true
+          node -e "const a = require('./npm-audit.json'); const items = Object.entries(a.vulnerabilities || {}).map(([name, v]) => ({ name, severity: v.severity, range: v.range, fixAvailable: v.fixAvailable, advisories: (v.via || []).map(x => typeof x === 'string' ? x : { title: x.title, url: x.url }) })); console.log(JSON.stringify(items, null, 2));"
       - name: Type-check and build
         run: npm run build
       - name: Run regression tests
