@@ -13,7 +13,7 @@ describe('SSBSK Protocol Library source metadata', () => {
     const schedule = findSection('home-visit-schedule');
     expect(schedule).toBeDefined();
     expect(schedule?.body[0]).toContain('four ASHA home visits');
-    expect(schedule?.body[0]).toContain('day of discharge (or day 3)');
+    expect(schedule?.body[0]).toContain('day of discharge or day 3');
     expect(schedule?.body[0]).not.toContain('day of discharge, day 3');
   });
 

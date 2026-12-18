@@ -167,7 +167,7 @@ export const PROTOCOL_SECTIONS: ProtocolSection[] = [
     sourceSection: 'Figure 4.1 and Section 4.2.1 — Home visit schedule and joint visits',
     sourcePages: '37–39',
     body: [
-      'Healthy newborn after institutional delivery: four ASHA home visits — on the day of discharge (or day 3, as specified in the guideline), then day 7, day 14 and day 42. The discharge/day-3 contact is one visit, not two.',
+      'Healthy newborn after institutional delivery: four ASHA home visits — on the day of discharge or day 3, then day 7, day 14 and day 42. The discharge/day-3 contact is one visit, not two.',
       'Healthy newborn after home delivery: five visits — one within 24 hours of delivery, followed by day 3, day 7, day 14 and day 42.',
       'At-risk newborn: nine visits on days 1, 3, 5, 7, 10, 14, 21, 28 and 42. Day 3 and day 7 are joint visits: ASHA with ANM and CHO in rural areas, or ASHA with ANM and Medical Officer in urban areas. For a newborn discharged from an SNCU/MNCU, the discharge day is treated as day 1.',
       'Young child: eight home visits at 3, 6, 9, 12, 18, 24, 30 and 36 months. The guideline also describes bridging VHSND/UHSND contacts at 1.5 and 2.5 months. Joint visits for at-risk young children are scheduled at months 3 and 6.',
