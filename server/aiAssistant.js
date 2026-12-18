@@ -83,7 +83,7 @@ export function parseStructuredAssistantJson(rawText, fallbackTranscript) {
     const category = VALID_CATEGORIES.has(parsed?.category) ? parsed.category : 'REFUSE';
     const transcript = typeof parsed?.transcript === 'string' && parsed.transcript.trim()
       ? parsed.transcript.trim().slice(0, 500)
-      : fallbackTranscript;
+      : (typeof fallbackTranscript === 'string' ? fallbackTranscript.slice(0, 500) : fallbackTranscript);
 
     // Do not let model-generated text turn a refusal or referral into treatment instructions.
     if (category === 'REFER_NOW') {
@@ -323,7 +323,7 @@ export async function generateAiAssistantReply(payload, env = process.env) {
     err.code = 'INVALID_INPUT';
     throw err;
   }
-  if (audioBase64.length > 5 * 1024 * 1024 || (audioBase64 && !/^[A-Za-z0-9+/]+={0,2}$/.test(audioBase64))) {
+  if (audioBase64.length > 5 * 1024 * 1024 || (audioBase64 && (audioBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audioBase64)))) {
     const err = new Error('Audio payload is invalid or exceeds the allowed size.');
     err.code = 'INVALID_INPUT';
     throw err;
