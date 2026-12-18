@@ -167,7 +167,7 @@ export const PROTOCOL_SECTIONS: ProtocolSection[] = [
     sourceSection: 'Figure 4.1 and Section 4.2.1 — Home visit schedule and joint visits',
     sourcePages: '37–39',
     body: [
-      'Healthy newborn after institutional delivery: four ASHA home visits on the day of discharge, day 3, day 7, day 14 and day 42 are shown in the guideline as the discharge/day-3 contact plus day 7, 14 and 42 schedule.',
+      'Healthy newborn after institutional delivery: four ASHA home visits — on the day of discharge (or day 3, as specified in the guideline), then day 7, day 14 and day 42. The discharge/day-3 contact is one visit, not two.',
       'Healthy newborn after home delivery: five visits — one within 24 hours of delivery, followed by day 3, day 7, day 14 and day 42.',
       'At-risk newborn: nine visits on days 1, 3, 5, 7, 10, 14, 21, 28 and 42. Day 3 and day 7 are joint visits: ASHA with ANM and CHO in rural areas, or ASHA with ANM and Medical Officer in urban areas. For a newborn discharged from an SNCU/MNCU, the discharge day is treated as day 1.',
       'Young child: eight home visits at 3, 6, 9, 12, 18, 24, 30 and 36 months. The guideline also describes bridging VHSND/UHSND contacts at 1.5 and 2.5 months. Joint visits for at-risk young children are scheduled at months 3 and 6.',
@@ -258,6 +258,24 @@ export const PROTOCOL_SECTIONS: ProtocolSection[] = [
       ['diarrhoea', 2], ['diarrhea', 2], ['sick child', 2],
       ['growth monitoring', 2], ['malnutrition', 2], ['nrc', 1],
       ['rbsk', 1], ['deic', 1], ['referral', 2],
+    ],
+  }),
+  ssbsk({
+    id: 'climate-care',
+    category: 'Climate-sensitive Care',
+    title: 'Care for mothers and babies during heatwaves and high temperatures',
+    sourceSection: 'Annexure 7 — Care of Newborns and Children during High Temperatures with Changing Climate',
+    sourcePages: '162–163',
+    body: [
+      'The guideline identifies pregnant women, newborns and young children as vulnerable to high temperatures and heatwaves. Caregiver counselling includes avoiding direct sunlight and closed vehicles, keeping rooms cool and ventilated, dressing babies lightly, continuing frequent breastfeeding, and monitoring the baby’s urine output. The annexure notes that babies should pass urine at least 6–8 times per day.',
+      'For pregnant women, the guideline recommends adequate fluids, shade or cooler areas, light clothing, balanced meals, regular antenatal check-ups, and discussing medication changes with a doctor. Do not start over-the-counter medicines or change prescribed medicines without clinical advice.',
+      'The annexure advises immediate medical care for serious heat-related warning signs such as confusion, fainting or unresponsiveness, seizures, rapid heartbeat or heavy breathing, or rising body temperature above 38°C. In babies, urgent warning signs include refusal to feed, lethargy or floppy limbs, difficulty waking, seizures, fast breathing, repeated vomiting or diarrhoea, and markedly reduced urine output.',
+      'This is caregiver-counselling information, not a tool to diagnose or treat heat illness. Contact the ASHA, ANM or doctor and follow the local emergency referral pathway.',
+    ],
+    keywords: [
+      ['heatwave', 3], ['heat wave', 3], ['hot weather', 2], ['high temperature', 2],
+      ['climate change', 2], ['air pollution', 1], ['heat stress', 2], ['dehydration', 2],
+      ['baby hydration', 1], ['baby urine', 1], ['refusal to feed', 2], ['sunlight', 1],
     ],
   }),
   {
