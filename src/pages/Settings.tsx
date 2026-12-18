@@ -45,13 +45,14 @@ export function Settings() {
 
       <section className="card mb-4">
         <h2 className="font-display text-lg font-bold text-brand-900">Local data</h2>
+        <p className="mt-1 text-sm text-slate-700">Reset restores the synthetic demo households and default priority weights, clears visit notes and queued changes, and keeps chat history.</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button className="btn-secondary" onClick={() => void run(clearChat)}>Clear chat history</button>
           {!confirmReset ? (
             <button className="btn-danger" onClick={() => setConfirmReset(true)}>Reset demo data</button>
           ) : (
             <>
-              <button className="btn-danger" onClick={() => void run(async () => { await resetDemoData(); setConfirmReset(false); })}>Confirm: erase households, notes and settings</button>
+              <button className="btn-danger" onClick={() => void run(async () => { await resetDemoData(); setConfirmReset(false); })}>Confirm: restore synthetic households and clear notes/settings</button>
               <button className="btn-secondary" onClick={() => setConfirmReset(false)}>Cancel</button>
             </>
           )}
