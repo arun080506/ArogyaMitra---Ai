@@ -70,7 +70,7 @@ export const DANGER_RULES: DangerRule[] = [
   {
     id: 'NEWBORN-BREATHING',
     label: 'Newborn difficulty or fast breathing / severe chest indrawing',
-    groups: [NEWBORN, ['difficulty breathing', 'fast breathing', 'chest indrawing', 'breathing fast', 'saans lene mein dikkat', 'saans lene mein takleef']],
+    groups: [NEWBORN, ['difficulty breathing', 'fast breathing', 'chest indrawing', 'breathing fast', 'saans lene mein dikkat', 'saans lene mein takleef', 'saans lene me takleef']],
     sectionId: 'newborn-danger',
   },
   {
