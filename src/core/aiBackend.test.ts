@@ -47,15 +47,16 @@ describe('parseStructuredAssistantJson', () => {
     );
     expect(parsed.category).toBe('REFER_NOW');
     expect(parsed.transcript).toBe('Bleeding in pregnancy');
-    expect(parsed.message).toBe('Urgent referral needed.');
-    expect(parsed.details).toEqual(['Go to nearest hospital immediately.']);
+    expect(parsed.message).toBe('A possible urgent warning sign was reported. Arrange immediate assessment at the nearest health facility.');
+    expect(parsed.details).toEqual(['Do not delay referral while using this assistant. Follow the local emergency pathway.']);
+    expect(parsed.sources).toEqual([]);
   });
 
   it('falls back safely when model output is plain text', () => {
     const parsed = parseStructuredAssistantJson('Drink clean ORS water.\nWash hands first.', 'How to make ORS');
-    expect(parsed.category).toBe('ANSWER');
-    expect(parsed.message).toBe('Drink clean ORS water.');
-    expect(parsed.details).toEqual(['Wash hands first.']);
+    expect(parsed.category).toBe('REFUSE');
+    expect(parsed.message).toBe('I could not verify a safe structured response.');
+    expect(parsed.details).toEqual(['Please use the source-linked Protocol Library or contact an ANM, Medical Officer, or doctor.']);
     expect(parsed.transcript).toBe('How to make ORS');
   });
 });
