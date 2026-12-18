@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
@@ -36,6 +36,22 @@ jobs:
         run: npm run build
       - name: Run regression tests
         run: npm test
+      - name: Commit patched lockfile to the pull request branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          cp package-lock.json /tmp/audited-package-lock.json
+          git fetch origin "$HEAD_REF"
+          git checkout -B "$HEAD_REF" "origin/$HEAD_REF"
+          cp /tmp/audited-package-lock.json package-lock.json
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "chore: patch audited dependency lockfile"
+            git push origin "$HEAD_REF"
+          fi
       - name: Upload audited package lock
         if: always()
         uses: actions/upload-artifact@v4
