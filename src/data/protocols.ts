@@ -70,7 +70,7 @@ export const PROTOCOL_SECTIONS: ProtocolSection[] = [
     category: 'Newborn Care (0–6 weeks)',
     title: 'Essential newborn care and immediate care practices',
     sourceSection: 'Figure 1.1 — Package of services on Continuum of Maternal & Newborn Care',
-    sourcePages: '03',
+    sourcePages: '04',
     body: [
       'The guideline lists essential newborn-care components including newborn resuscitation when required, immediate skin-to-skin contact, Kangaroo Mother Care for low-birth-weight infants, and early initiation of breastfeeding within the first hour.',
       'Other listed components include infection prevention with clean and dry cord care, delayed cord clamping, temperature maintenance and prevention of hypothermia, Vitamin K administration, and newborn weighing and recording.',
