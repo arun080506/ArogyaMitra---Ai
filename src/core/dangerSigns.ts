@@ -118,7 +118,7 @@ export const DANGER_RULES: DangerRule[] = [
   {
     id: 'CHILD-BREATHING',
     label: 'Difficulty breathing or severe chest indrawing in a young child',
-    groups: [YOUNG_CHILD, ['difficulty breathing', 'trouble breathing', 'fast breathing', 'chest indrawing', 'breathing fast', 'saans lene mein dikkat', 'saans lene mein takleef']],
+    groups: [YOUNG_CHILD, ['difficulty breathing', 'trouble breathing', 'fast breathing', 'chest indrawing', 'breathing fast', 'saans lene mein dikkat', 'saans lene mein takleef', 'saans lene me takleef']],
     sectionId: 'child-danger',
   },
   {
