@@ -81,18 +81,48 @@ export function parseStructuredAssistantJson(rawText, fallbackTranscript) {
   try {
     const parsed = JSON.parse(cleaned);
     const category = VALID_CATEGORIES.has(parsed?.category) ? parsed.category : 'REFUSE';
+    const transcript = typeof parsed?.transcript === 'string' && parsed.transcript.trim()
+      ? parsed.transcript.trim().slice(0, 500)
+      : fallbackTranscript;
+
+    // Do not let model-generated text turn a refusal or referral into treatment instructions.
+    if (category === 'REFER_NOW') {
+      return {
+        category,
+        message: 'A possible urgent warning sign was reported. Arrange immediate assessment at the nearest health facility.',
+        details: ['Do not delay referral while using this assistant. Follow the local emergency pathway.'],
+        sources: [],
+        transcript,
+      };
+    }
+    if (category === 'REFUSE') {
+      return {
+        category,
+        message: 'This question needs guidance from a qualified health professional.',
+        details: ['I cannot provide a diagnosis, prescription, or treatment instruction. Contact an ANM, Medical Officer, or doctor.'],
+        sources: [],
+        transcript,
+      };
+    }
+
     const message = typeof parsed?.message === 'string' && parsed.message.trim()
-      ? parsed.message.trim()
-      : 'Health guidance ready.';
+      ? parsed.message.trim().slice(0, 220)
+      : 'General educational guidance is available.';
     const details = Array.isArray(parsed?.details)
-      ? parsed.details.map((item) => String(item).trim()).filter(Boolean)
+      ? parsed.details.map((item) => String(item).trim().slice(0, 500)).filter(Boolean).slice(0, 6)
       : [];
     // Model-generated citations are not independently verified; never present them as sources.
     const sources = [];
-    const transcript = typeof parsed?.transcript === 'string' && parsed.transcript.trim()
-      ? parsed.transcript.trim()
-      : fallbackTranscript;
 
+    if (details.length === 0) {
+      return {
+        category: 'REFUSE',
+        message: 'I could not verify a useful safe response.',
+        details: ['Please use the source-linked Protocol Library or contact an ANM, Medical Officer, or doctor.'],
+        sources: [],
+        transcript,
+      };
+    }
     return { category, message, details, sources, transcript };
   } catch {
     return {
