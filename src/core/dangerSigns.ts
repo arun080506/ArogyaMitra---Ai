@@ -39,7 +39,7 @@ export const DANGER_RULES: DangerRule[] = [
         'fever', 'difficulty breathing', 'severe abdominal pain', 'giddiness', 'weakness',
         'swelling', 'pale skin', 'pale eyes', 'pale', 'yellow discolouration',
         'yellow discoloration', 'yellow eyes', 'yellow skin', 'yellow urine',
-        'foul smelling discharge', 'burning urination', 'speaking abnormally',
+        'foul smelling discharge', 'foul smelling white discharge', 'burning urination', 'speaking abnormally',
         'incontinence of stool', 'dribbling urine', 'urine leakage', 'stool incontinence',
       ],
     ],
