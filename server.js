@@ -29,7 +29,7 @@ function applySecurityHeaders(response) {
 function isAssistantRateLimited(request, response) {
   const forwardedFor = request.headers['x-forwarded-for'];
   const clientIp = typeof forwardedFor === 'string'
-    ? forwardedFor.split(',')[0].trim()
+    ? forwardedFor.split(',').pop().trim()
     : request.socket.remoteAddress || 'unknown';
   const now = Date.now();
   let bucket = assistantRateLimits.get(clientIp);
@@ -50,6 +50,11 @@ function isAssistantRateLimited(request, response) {
   if (assistantRateLimits.size > 5000) {
     for (const [ip, entry] of assistantRateLimits) {
       if (now - entry.startedAt > RATE_LIMIT_WINDOW_MS * 2) assistantRateLimits.delete(ip);
+    }
+    while (assistantRateLimits.size > 5000) {
+      const oldestIp = assistantRateLimits.keys().next().value;
+      if (oldestIp === undefined) break;
+      assistantRateLimits.delete(oldestIp);
     }
   }
   return false;
