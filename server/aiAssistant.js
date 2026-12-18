@@ -18,8 +18,10 @@ Respond ONLY with a valid JSON object matching this exact schema:
 Safety and clinical scope rules:
 1. Use "REFER_NOW" immediately for urgent danger signs: vaginal bleeding in pregnancy or after delivery, severe headache with blurred vision in pregnancy, reduced/absent fetal movement, fits/convulsions, unconsciousness/unresponsiveness, severe breathing difficulty or fast breathing, newborn not feeding/very drowsy, blood in stool, chest pain, or severe dehydration. Advise immediate referral to the nearest health facility.
 2. Use "REFUSE" when asked to prescribe specific prescription medicine doses, antibiotics, injections, or make a definitive clinical diagnosis beyond community health worker scope, while still providing safe general advice to consult an ANM, Medical Officer, or doctor.
-3. Use "ANSWER" for general health, hydration/ORS, hygiene, nutrition, breastfeeding, antenatal/postnatal care, immunization schedules, and preventive guidance.
-4. Keep language clear, practical, compassionate, and concise for field health workers. If the user speaks Hindi or Hinglish, transcribe accurately in "transcript" and respond in clear English.`;
+3. Use "ANSWER" only for general educational guidance that can be stated safely. Never invent a diagnosis, medicine dose, treatment schedule, official threshold, or source citation.
+4. Do not provide ORS mixing instructions or other clinical procedures unless the exact approved instructions are present in the supplied context; otherwise use "REFUSE" and direct the worker to the current official protocol or a qualified clinician.
+5. If a question is specifically about SSBSK, do not invent details: direct the user to the offline Protocol Library and the original 2026 guideline.
+6. Keep language clear, practical, compassionate, and concise for field health workers. If the user speaks Hindi or Hinglish, transcribe accurately in "transcript" and respond in clear English.`;
 
 const VALID_CATEGORIES = new Set(['ANSWER', 'REFUSE', 'REFER_NOW']);
 
@@ -78,34 +80,55 @@ export function parseStructuredAssistantJson(rawText, fallbackTranscript) {
 
   try {
     const parsed = JSON.parse(cleaned);
-    const category = VALID_CATEGORIES.has(parsed?.category) ? parsed.category : 'ANSWER';
-    const message = typeof parsed?.message === 'string' && parsed.message.trim()
-      ? parsed.message.trim()
-      : 'Health guidance ready.';
-    const details = Array.isArray(parsed?.details)
-      ? parsed.details.map((item) => String(item).trim()).filter(Boolean)
-      : [];
-    const sources = Array.isArray(parsed?.sources)
-      ? parsed.sources
-          .filter((s) => s && typeof s === 'object')
-          .map((s) => ({
-            document: String(s.document || 'AI Health Guidance').trim(),
-            section: String(s.section || 'General Guidance').trim(),
-            reviewStatus: String(
-              s.reviewStatus || 'AI-generated guidance — verify urgent decisions with a Medical Officer',
-            ).trim(),
-          }))
-      : [];
+    const category = VALID_CATEGORIES.has(parsed?.category) ? parsed.category : 'REFUSE';
     const transcript = typeof parsed?.transcript === 'string' && parsed.transcript.trim()
-      ? parsed.transcript.trim()
-      : fallbackTranscript;
+      ? parsed.transcript.trim().slice(0, 500)
+      : (typeof fallbackTranscript === 'string' ? fallbackTranscript.slice(0, 500) : fallbackTranscript);
 
+    // Do not let model-generated text turn a refusal or referral into treatment instructions.
+    if (category === 'REFER_NOW') {
+      return {
+        category,
+        message: 'A possible urgent warning sign was reported. Arrange immediate assessment at the nearest health facility.',
+        details: ['Do not delay referral while using this assistant. Follow the local emergency pathway.'],
+        sources: [],
+        transcript,
+      };
+    }
+    if (category === 'REFUSE') {
+      return {
+        category,
+        message: 'This question needs guidance from a qualified health professional.',
+        details: ['I cannot provide a diagnosis, prescription, or treatment instruction. Contact an ANM, Medical Officer, or doctor.'],
+        sources: [],
+        transcript,
+      };
+    }
+
+    const message = typeof parsed?.message === 'string' && parsed.message.trim()
+      ? parsed.message.trim().slice(0, 220)
+      : 'General educational guidance is available.';
+    const details = Array.isArray(parsed?.details)
+      ? parsed.details.map((item) => String(item).trim().slice(0, 500)).filter(Boolean).slice(0, 6)
+      : [];
+    // Model-generated citations are not independently verified; never present them as sources.
+    const sources = [];
+
+    if (details.length === 0) {
+      return {
+        category: 'REFUSE',
+        message: 'I could not verify a useful safe response.',
+        details: ['Please use the source-linked Protocol Library or contact an ANM, Medical Officer, or doctor.'],
+        sources: [],
+        transcript,
+      };
+    }
     return { category, message, details, sources, transcript };
   } catch {
     return {
-      category: 'ANSWER',
-      message: cleaned ? cleaned.split('\n')[0].slice(0, 220) : 'Response received.',
-      details: cleaned ? cleaned.split('\n').slice(1).map((s) => s.trim()).filter(Boolean) : [],
+      category: 'REFUSE',
+      message: 'I could not verify a safe structured response.',
+      details: ['Please use the source-linked Protocol Library or contact an ANM, Medical Officer, or doctor.'],
       sources: [],
       transcript: fallbackTranscript,
     };
@@ -153,6 +176,7 @@ async function callGemini({ config, question, audioBase64, mimeType, language, h
   for (const model of modelsToTry) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const response = await fetch(endpoint, {
+      signal: AbortSignal.timeout(30_000),
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -209,6 +233,7 @@ async function transcribeWithOpenAI({ config, audioBase64, mimeType, language })
   }
 
   const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+    signal: AbortSignal.timeout(30_000),
     method: 'POST',
     headers: {
       Authorization: `Bearer ${config.openaiKey}`,
@@ -245,6 +270,7 @@ async function callOpenAI({ config, question, audioBase64, mimeType, language, h
   ];
 
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    signal: AbortSignal.timeout(30_000),
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -289,6 +315,16 @@ export async function generateAiAssistantReply(payload, env = process.env) {
 
   if (!question && !audioBase64) {
     const err = new Error('Please enter a question or record a voice message.');
+    err.code = 'INVALID_INPUT';
+    throw err;
+  }
+  if (question.length > 500) {
+    const err = new Error('Question exceeds the 500-character limit.');
+    err.code = 'INVALID_INPUT';
+    throw err;
+  }
+  if (audioBase64.length > 5 * 1024 * 1024 || (audioBase64 && (audioBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audioBase64)))) {
+    const err = new Error('Audio payload is invalid or exceeds the allowed size.');
     err.code = 'INVALID_INPUT';
     throw err;
   }

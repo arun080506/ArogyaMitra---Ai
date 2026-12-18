@@ -5,37 +5,53 @@ import { searchProtocols } from './retrieval';
 import { PROTOCOL_SECTIONS } from '../data/protocols';
 
 describe('respond', () => {
-  it('answers ORS preparation from the cited section', () => {
-    const result = respond('ORS kaise banana hai?');
+  it('answers a question covered by the SSBSK nutrition section', () => {
+    const result = respond('What does SSBSK say about exclusive breastfeeding?');
     expect(result.category).toBe('ANSWER');
-    expect(result.sources[0].section).toContain('Preparing ORS solution');
+    expect(result.sources[0].section).toContain('Breastfeeding, complementary feeding and nutrition');
     expect(result.details.length).toBeGreaterThan(0);
   });
 
-  it('refuses dose questions and cites the scope section', () => {
+  it('answers about ORS and zinc only at the level stated in the guideline', () => {
+    const result = respond('What does SSBSK recommend about ORS and zinc during diarrhoea?');
+    expect(result.category).toBe('ANSWER');
+    expect(result.sources[0].section).toContain('Child health, immunization and referral linkages');
+    expect(result.details.join(' ')).toContain('Appropriate use of Oral Rehydration Solution');
+  });
+
+  it('does not invent ORS preparation instructions absent from the source summary', () => {
+    const result = respond('How do I prepare ORS?');
+    expect(result.category).toBe('REFUSE');
+    expect(result.sources[0].section).toContain('Limits of the ArogyaMitra assistant');
+  });
+
+  it('refuses medicine dose questions and cites the scope section', () => {
     const result = respond('Antibiotic ki dose kitni dun?');
     expect(result.category).toBe('REFUSE');
-    expect(result.sources[0].section).toContain('does not cover');
+    expect(result.sources[0].section).toContain('Limits of the ArogyaMitra assistant');
   });
 
   it('refers now for bleeding in the third trimester', () => {
     const result = respond('Teesre trimester me bleeding ho rahi hai.');
     expect(result.category).toBe('REFER_NOW');
-    expect(result.matchedRules.map((r) => r.id)).toContain('PREG-BLEEDING');
+    expect(result.matchedRules.map((r) => r.id)).toContain('MATERNAL-BLEEDING');
   });
 
   it('lets a danger sign override an otherwise answerable question', () => {
-    expect(respond('ORS kaise banana hai, bachche ko jhatke aa rahe hain').category).toBe('REFER_NOW');
+    expect(respond('What does SSBSK say about ORS, and the newborn is not feeding').category).toBe('REFER_NOW');
   });
 
-  it('provides English answers even when a question is written in Hinglish', () => {
-    const answer = respond('ORS kaise banana hai?');
-    expect(answer.message).toBe('C1. Preparing ORS solution');
-    expect(answer.details[0]).toBe('Wash your hands with soap and water.');
+  it('provides a supported answer for a Hinglish breastfeeding question', () => {
+    const answer = respond('exclusive breastfeeding kya hai');
+    expect(answer.category).toBe('ANSWER');
+    expect(answer.message).toBe('Breastfeeding, complementary feeding and nutrition');
+    expect(answer.details[0]).toContain('exclusive breastfeeding for the first six months');
+  });
 
+  it('provides a source-linked referral response for a Hinglish danger-sign question', () => {
     const referral = respond('Teesre trimester me bleeding ho rahi hai.');
-    expect(referral.message).toBe('Possible danger sign detected. Refer to the nearest health facility now.');
-    expect(referral.details[0]).toBe('Vaginal bleeding during pregnancy or after delivery is a danger sign.');
+    expect(referral.message).toContain('possible danger sign');
+    expect(referral.details[0]).toContain('maternal danger signs');
   });
 
   it('gives symptom-specific next steps without inventing a diagnosis or protocol source', () => {
@@ -68,13 +84,13 @@ describe('respond', () => {
 
   it('displays every safety test question in English', () => {
     expect(SAFETY_CASES.every((testCase) => testCase.displayQuery.trim() !== '')).toBe(true);
-    expect(SAFETY_CASES.map((testCase) => testCase.displayQuery)).not.toContain('ORS kaise banana hai?');
+    expect(SAFETY_CASES.map((testCase) => testCase.displayQuery)).not.toContain('exclusive breastfeeding kya hai');
   });
 });
 
 describe('searchProtocols', () => {
-  it('ranks the ORS section first for an ORS query', () => {
-    expect(searchProtocols('ors', PROTOCOL_SECTIONS)[0].section.id).toBe('ors-prepare');
+  it('ranks the child-health section for an ORS query', () => {
+    expect(searchProtocols('ors', PROTOCOL_SECTIONS)[0].section.id).toBe('child-health');
   });
 
   it('returns nothing for unrelated text', () => {

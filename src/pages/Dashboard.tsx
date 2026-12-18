@@ -103,6 +103,9 @@ export function Dashboard() {
             </div>
             <h1 className="mt-4 font-display text-3xl font-bold tracking-tight sm:text-4xl">Today at a glance</h1>
             <p className="mt-2 text-sm text-cyan-50 sm:text-base">{displayDate}</p>
+            <p className="mt-2 max-w-2xl text-xs leading-relaxed text-cyan-100">
+              Demo workspace: use synthetic records only until authentication, data protection, backups and clinical review are approved.
+            </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <a href="#/planner" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-amber-300 px-4 py-2 text-sm font-bold text-slate-900 shadow-sm transition hover:bg-amber-200">
                 Open today’s visit plan
@@ -199,7 +202,7 @@ export function Dashboard() {
         )}
       </section>
 
-      <nav className="grid gap-3 sm:grid-cols-2" aria-label="Dashboard shortcuts">
+      <nav className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Dashboard shortcuts">
         <a href="#/assistant" className="group rounded-2xl border border-indigo-200 bg-indigo-50 p-4 transition hover:border-indigo-500 hover:bg-indigo-100">
           <span className="text-xs font-bold uppercase tracking-wider text-indigo-700">QUICK SUPPORT</span>
           <span className="mt-1 block font-display text-lg font-bold text-brand-900">Ask the health assistant <span aria-hidden="true" className="transition group-hover:translate-x-1">→</span></span>
@@ -209,6 +212,11 @@ export function Dashboard() {
           <span className="text-xs font-bold uppercase tracking-wider text-violet-800">HOUSEHOLD REGISTER</span>
           <span className="mt-1 block font-display text-lg font-bold text-slate-900">Search or update records <span aria-hidden="true" className="transition group-hover:translate-x-1">→</span></span>
           <span className="mt-1 block text-sm text-slate-600">Open household details and visit history.</span>
+        </a>
+        <a href="#/protocols" className="group rounded-2xl border border-emerald-200 bg-emerald-50 p-4 transition hover:border-emerald-500 hover:bg-emerald-100">
+          <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">SSBSK 2026</span>
+          <span className="mt-1 block font-display text-lg font-bold text-slate-900">Browse Protocol Library <span aria-hidden="true" className="transition group-hover:translate-x-1">→</span></span>
+          <span className="mt-1 block text-sm text-slate-600">Search offline summaries for maternal, newborn, child and climate-sensitive care.</span>
         </a>
       </nav>
     </div>

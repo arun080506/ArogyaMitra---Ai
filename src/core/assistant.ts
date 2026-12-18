@@ -8,6 +8,8 @@ import { containsTerm, normalize, tokenize } from './text';
 const OUT_OF_SCOPE_TERMS = [
   'dose', 'dosage', 'dosing', 'mg', 'ml', 'tablet', 'antibiotic', 'injection',
   'medicine', 'dawai', 'dawa', 'goli', 'kitni dun', 'prescription',
+  'prepare ors', 'preparing ors', 'ors preparation', 'make ors', 'how to make ors',
+  'ors kaise banana', 'ors kaise banaye', 'ors banane',
 ];
 
 const REFUSAL_FOOTER = 'Please consult a qualified healthcare professional (ANM, Medical Officer, or doctor).';
@@ -50,6 +52,12 @@ function toSource(section: ProtocolSection): SourceRef {
     ...(section.sourceOrganization ? { sourceOrganization: section.sourceOrganization } : {}),
     ...(section.sourceYear ? { sourceYear: section.sourceYear } : {}),
   };
+}
+
+export function isOutOfScopeQuestion(query: string): boolean {
+  const normalized = normalize(query);
+  const tokens = tokenize(normalized);
+  return OUT_OF_SCOPE_TERMS.some((term) => containsTerm(normalized, tokens, term));
 }
 
 function refuse(message: string, scope: ProtocolSection | undefined): Omit<AssistantResult, 'dangerCheckMs' | 'totalMs'> {
@@ -95,7 +103,7 @@ export function respond(query: string, sections: ProtocolSection[] = PROTOCOL_SE
   const scope = sections.find((section) => section.id === 'scope-limits');
 
   if (normalized === '') return finish(refuse('No question was entered.', undefined));
-  if (OUT_OF_SCOPE_TERMS.some((term) => containsTerm(normalized, tokens, term))) {
+  if (isOutOfScopeQuestion(normalized)) {
     return finish(refuse('Medicine names and doses are outside the approved scope of this assistant.', scope));
   }
 
