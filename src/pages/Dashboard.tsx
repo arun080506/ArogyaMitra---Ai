@@ -64,6 +64,7 @@ function MetricIcon({ type }: { type: 'home' | 'calendar' | 'clock' | 'check' })
 export function Dashboard() {
   const { households, notes, chat, weights, today } = useAppData();
   const [reportMessage, setReportMessage] = useState<string | null>(null);
+  const [visitFilter, setVisitFilter] = useState<'all' | 'overdue' | 'high'>('all');
   const plan = useMemo(() => planVisits(households, today, weights), [households, weights, today]);
   const overdue = plan.filter((p) => p.overdueDays > 0).length;
   const dueToday = plan.filter((p) => p.household.dueDate === today).length;
@@ -71,6 +72,11 @@ export function Dashboard() {
   const scheduledToday = dueToday + completedToday;
   const completionPercent = scheduledToday > 0 ? Math.round((completedToday / scheduledToday) * 100) : 0;
   const highPriority = plan.filter((p) => p.household.priority === 'High').length;
+  const visiblePlan = plan.filter((item) => {
+    if (visitFilter === 'overdue') return item.overdueDays > 0;
+    if (visitFilter === 'high') return item.household.priority === 'High';
+    return true;
+  });
   const displayDate = new Intl.DateTimeFormat('en-IN', {
     weekday: 'long',
     day: 'numeric',
@@ -173,13 +179,38 @@ export function Dashboard() {
             View full plan
           </a>
         </div>
+        <div className="flex flex-wrap items-center gap-2 px-4 py-3 sm:px-5" aria-label="Filter visits">
+          {([
+            ['all', 'All visits', plan.length],
+            ['overdue', 'Overdue', overdue],
+            ['high', 'High priority', highPriority],
+          ] as const).map(([filter, label, count]) => (
+            <button
+              key={filter}
+              type="button"
+              onClick={() => setVisitFilter(filter)}
+              aria-pressed={visitFilter === filter}
+              className={`min-h-10 rounded-full border px-3 py-2 text-xs font-semibold transition ${visitFilter === filter ? 'border-brand-800 bg-brand-900 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:border-brand-400 hover:bg-brand-50'}`}
+            >
+              {label} <span className={visitFilter === filter ? 'ml-1 text-brand-100' : 'ml-1 text-slate-500'}>{count}</span>
+            </button>
+          ))}
+          <span className="ml-auto text-xs text-slate-500" aria-live="polite">
+            Showing {Math.min(visiblePlan.length, 6)} of {visiblePlan.length}
+          </span>
+        </div>
         {plan.length === 0 ? (
           <div className="p-4 sm:p-5">
             <EmptyState title="No pending visits" hint="Add a household or reset demo data in Settings." />
           </div>
+        ) : visiblePlan.length === 0 ? (
+          <div className="px-4 py-8 text-center sm:px-5">
+            <p className="text-sm font-semibold text-slate-800">No {visitFilter === 'overdue' ? 'overdue' : 'high-priority'} visits</p>
+            <p className="mt-1 text-xs text-slate-500">Choose “All visits” to see the complete follow-up list.</p>
+          </div>
         ) : (
           <ul className="divide-y divide-slate-100">
-            {plan.slice(0, 6).map((p, index) => (
+            {visiblePlan.slice(0, 6).map((p, index) => (
               <li key={p.household.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
                 <div className="flex min-w-0 items-start gap-3">
                   <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${index === 0 ? 'bg-rose-100 text-rose-800' : 'bg-brand-50 text-brand-800'}`}>
@@ -193,6 +224,7 @@ export function Dashboard() {
                       {p.household.id} <span className="text-slate-400">·</span> {BUCKET_LABELS[p.bucket]}
                       {overdueText(p.overdueDays) && <span className="font-semibold text-rose-700"> · {overdueText(p.overdueDays)}</span>}
                     </p>
+                    <p className="mt-1 text-[11px] text-slate-500">Due {p.household.dueDate}</p>
                   </div>
                 </div>
                 <PriorityBadge priority={p.household.priority} />

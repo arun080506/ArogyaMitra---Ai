@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ROUTES, type RoutePath } from '../hooks/useHashRoute';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useAppData } from '../state/AppContext';
@@ -9,9 +9,22 @@ export function Layout({ route, children }: { route: RoutePath; children: ReactN
   const { pendingSync } = useAppData();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [route]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [mobileMenuOpen]);
+
   return (
     <div className="min-h-screen lg:flex">
-      <aside className="hidden w-64 shrink-0 flex-col bg-brand-900 p-4 text-white lg:flex">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-brand-900 p-4 text-white lg:flex">
         <div className="flex items-center gap-3">
           <img src={`${import.meta.env.BASE_URL}arogyamitra-logo.svg`} alt="" className="h-10 w-10 rounded-xl" />
           <p className="font-display text-xl font-bold">ArogyaMitra</p>
@@ -23,7 +36,7 @@ export function Layout({ route, children }: { route: RoutePath; children: ReactN
               key={r.path}
               href={`#/${r.path}`}
               aria-current={route === r.path ? 'page' : undefined}
-              className={`rounded-md px-3 py-2.5 text-sm font-medium ${route === r.path ? 'bg-white text-brand-900' : 'text-brand-100 hover:bg-brand-800'}`}
+              className={`rounded-xl px-3 py-3 text-sm font-medium transition ${route === r.path ? 'bg-white font-bold text-brand-900 shadow-sm' : 'text-brand-100 hover:bg-brand-800 hover:text-white'}`}
             >
               {r.label}
             </a>
@@ -65,8 +78,9 @@ export function Layout({ route, children }: { route: RoutePath; children: ReactN
       </div>
 
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-40 bg-slate-900/35 lg:hidden" onClick={() => setMobileMenuOpen(false)}>
-          <div className="absolute inset-x-4 top-16 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <button type="button" className="absolute inset-0 h-full w-full cursor-default bg-slate-950/50" aria-label="Close navigation menu" onClick={() => setMobileMenuOpen(false)} />
+          <div role="dialog" aria-modal="true" aria-label="Main navigation" className="absolute inset-x-4 top-16 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl">
             <div className="mb-3 flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
               <span className="text-sm font-bold uppercase tracking-[0.08em] text-slate-500">Dashboards</span>
               <button
@@ -77,7 +91,7 @@ export function Layout({ route, children }: { route: RoutePath; children: ReactN
                 Close
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <nav aria-label="Mobile main" className="grid grid-cols-2 gap-2">
               {ROUTES.map((r) => (
                 <a
                   key={r.path}
@@ -89,7 +103,7 @@ export function Layout({ route, children }: { route: RoutePath; children: ReactN
                   {r.label}
                 </a>
               ))}
-            </div>
+            </nav>
           </div>
         </div>
       )}
