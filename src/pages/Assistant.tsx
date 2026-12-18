@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { APP_CONFIG } from '../config/appConfig';
-import { respond as respondOffline } from '../core/assistant';
+import { isOutOfScopeQuestion, respond as respondOffline } from '../core/assistant';
 import { askAiAssistant, fetchAiStatus, type AiStatus } from '../core/aiClient';
 import { checkDangerSigns } from '../core/dangerSigns';
 import { validateText } from '../core/validation';
@@ -12,7 +12,7 @@ import { useAppData } from '../state/AppContext';
 import type { AssistantResult, ChatMessage } from '../types';
 
 const EXAMPLES = [
-  { text: 'How do I prepare ORS?', note: 'ANSWER' },
+  { text: 'What does SSBSK recommend about ORS and zinc?', note: 'ANSWER' },
   { text: 'How much antibiotic should I give?', note: 'REFUSE' },
   { text: 'I am bleeding in my third trimester.', note: 'REFER NOW' },
 ];
@@ -197,6 +197,17 @@ export function Assistant() {
     const cleanQuestion = request.question?.trim();
     const canUseCloudAi = online && Boolean(aiStatus?.configured);
 
+    // Apply medicine/procedure scope limits locally before sending typed questions to a provider.
+    if (cleanQuestion && isOutOfScopeQuestion(cleanQuestion)) {
+      setError(null);
+      const guardedResult: AssistantResult = {
+        ...respondOffline(cleanQuestion),
+        provider: 'offline',
+      };
+      await saveReply(cleanQuestion, guardedResult);
+      return;
+    }
+
     if (!canUseCloudAi && request.audio) {
       setError(
         !online
@@ -231,7 +242,9 @@ export function Assistant() {
       });
 
       const userText = cleanQuestion || rawResult.transcript || 'Voice question';
-      const result = applySafetyFloor(userText, rawResult);
+      const result = isOutOfScopeQuestion(userText)
+        ? { ...respondOffline(userText), provider: 'offline' as const }
+        : applySafetyFloor(userText, rawResult);
       await saveReply(userText, result);
       void refreshStatus();
     } catch (err) {
@@ -348,6 +361,10 @@ export function Assistant() {
           }}
         />
       )}
+
+      <div className="mb-4 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700" role="note">
+        <strong>Privacy reminder:</strong> When online AI is enabled, your question, up to six recent chat messages, and any voice recording/transcript may be sent to the configured AI provider. Do not enter patient names, Aadhaar numbers, phone numbers, addresses, or other identifying details. Typed questions in offline mode are processed on this device.
+      </div>
 
       <div className="mb-3 flex flex-wrap gap-2" aria-label="Example questions">
         {EXAMPLES.map((ex) => (
