@@ -11,6 +11,50 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, 'dist');
 const port = Number(process.env.PORT ?? 8787);
 const MAX_BODY_BYTES = 6 * 1024 * 1024;
+const RATE_LIMIT_WINDOW_MS = Math.max(10_000, Number(process.env.API_RATE_LIMIT_WINDOW_MS) || 60_000);
+const RATE_LIMIT_MAX = Math.max(1, Number(process.env.API_RATE_LIMIT_MAX) || 20);
+const assistantRateLimits = new Map();
+
+function applySecurityHeaders(response) {
+  response.setHeader('X-Content-Type-Options', 'nosniff');
+  response.setHeader('X-Frame-Options', 'DENY');
+  response.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  response.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
+  response.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  if (process.env.NODE_ENV === 'production') {
+    response.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+}
+
+function isAssistantRateLimited(request, response) {
+  const forwardedFor = request.headers['x-forwarded-for'];
+  const clientIp = typeof forwardedFor === 'string'
+    ? forwardedFor.split(',')[0].trim()
+    : request.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  let bucket = assistantRateLimits.get(clientIp);
+
+  if (!bucket || now - bucket.startedAt >= RATE_LIMIT_WINDOW_MS) {
+    bucket = { startedAt: now, count: 0 };
+    assistantRateLimits.set(clientIp, bucket);
+  }
+
+  bucket.count += 1;
+  if (bucket.count > RATE_LIMIT_MAX) {
+    const retryAfter = Math.max(1, Math.ceil((bucket.startedAt + RATE_LIMIT_WINDOW_MS - now) / 1000));
+    response.setHeader('Retry-After', String(retryAfter));
+    sendJson(response, 429, { error: 'Too many assistant requests. Please wait and try again.' });
+    return true;
+  }
+
+  if (assistantRateLimits.size > 5000) {
+    for (const [ip, entry] of assistantRateLimits) {
+      if (now - entry.startedAt > RATE_LIMIT_WINDOW_MS * 2) assistantRateLimits.delete(ip);
+    }
+  }
+  return false;
+}
+
 const databaseConfigured = Boolean(process.env.TURSO_DATABASE_URL && process.env.TURSO_AUTH_TOKEN);
 const client = databaseConfigured
   ? createClient({ url: process.env.TURSO_DATABASE_URL, authToken: process.env.TURSO_AUTH_TOKEN })
@@ -91,18 +135,22 @@ function readJsonBody(request, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     let totalBytes = 0;
     const chunks = [];
+    let tooLarge = false;
     request.on('data', (chunk) => {
+      if (tooLarge) return;
       totalBytes += chunk.length;
       if (totalBytes > maxBytes) {
+        tooLarge = true;
+        chunks.length = 0;
         const err = new Error('Request payload exceeds the 6 MB limit.');
         err.code = 'PAYLOAD_TOO_LARGE';
         reject(err);
-        request.destroy();
         return;
       }
       chunks.push(chunk);
     });
     request.on('end', () => {
+      if (tooLarge) return;
       try {
         const raw = Buffer.concat(chunks).toString('utf8');
         resolve(raw ? JSON.parse(raw) : {});
@@ -117,6 +165,7 @@ function readJsonBody(request, maxBytes = MAX_BODY_BYTES) {
 }
 
 const server = createServer(async (request, response) => {
+  applySecurityHeaders(response);
   const urlPath = (request.url || '/').split('?')[0];
 
   if (request.method === 'GET' && (urlPath === '/api/health' || urlPath === '/healthz')) {
@@ -169,6 +218,7 @@ const server = createServer(async (request, response) => {
   }
 
   if (request.method === 'POST' && urlPath === '/api/assistant') {
+    if (isAssistantRateLimited(request, response)) return;
     try {
       const payload = await readJsonBody(request);
       const reply = await generateAiAssistantReply(payload);
@@ -189,7 +239,7 @@ const server = createServer(async (request, response) => {
       }
       console.error('AI assistant request failed.', error);
       sendJson(response, 502, {
-        error: error instanceof Error ? error.message : 'AI assistant request failed.',
+        error: 'The AI provider request failed. Please retry or use offline mode.',
       });
     }
     return;
